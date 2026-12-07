@@ -1,0 +1,5 @@
+<?php
+
+// Composer-free loader (e.g. WordPress plugins): require_once __DIR__ . '/src/bivrotha.php';
+require_once __DIR__ . '/BivrothaException.php';
+require_once __DIR__ . '/Client.php';
