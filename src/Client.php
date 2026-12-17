@@ -115,9 +115,10 @@ final class Client
         return $this->send('GET', '/v1/profiles/' . rawurlencode($subject) . '/features?' . $q);
     }
 
-    public function recommend(string $slot, string $catalog, ?string $subject = null, ?int $limit = null, ?string $purpose = null): ?array
+    /** The one recommend body (docs/recommendations.md); $extra carries strategy, itemId, candidateIds, seenIds, filters, rules, fields. */
+    public function recommend(?string $slot = null, ?string $catalog = null, ?string $subject = null, ?int $limit = null, ?string $purpose = null, array $extra = []): ?array
     {
-        $body = array_filter(compact('subject', 'slot', 'catalog', 'limit', 'purpose'), static fn ($v) => $v !== null);
+        $body = array_filter(array_merge($extra, compact('subject', 'slot', 'catalog', 'limit', 'purpose')), static fn ($v) => $v !== null);
         return $this->send('POST', '/v1/recommend', $body);
     }
 
