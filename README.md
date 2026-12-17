@@ -35,16 +35,16 @@ retried (3 times, jittered backoff, same idempotency key) before the error is ra
 
 ## API
 
-| Method | Edge route | Notes |
-|---|---|---|
-| `new Client(baseUrl:, apiKey:, propertyId:)` | | `propertyId` set: `apiKey` is the property secret, sent as `X-Bivrotha-Property` / `X-Bivrotha-Secret`; or `clientId:` + `clientSecret:` for OAuth |
-| `setConsent(array $purposes)` | | Granted purposes; nothing is sent before this |
-| `track($event, $props, $subject, $purpose)` | `POST /v1/events` | `true` if sent |
-| `batch(array $events)` | `POST /v1/batch` | Returns the number sent |
-| `identify($accountId, $anonymousId, $contact, $traits, $purpose)` | `POST /v1/identify` | Email and phone are normalised; the edge tokenises them |
-| `features($subject, $patterns, $purpose)` | `GET /v1/profiles/{subject}/features` | |
-| `recommend($slot, $catalog, $subject, $limit, $purpose, $extra)` | `POST /v1/recommend` | The one recommend body; `$extra` carries `strategy`, `itemId`, `candidateIds`, `filters`, `rules`, ... |
-| `Client::normalizeContact`, `Client::uuid7` | | Helpers |
+| Method                                                            | Edge route                            | Notes                                                                                                                                              |
+| ----------------------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `new Client(baseUrl:, apiKey:, propertyId:)`                      |                                       | `propertyId` set: `apiKey` is the property secret, sent as `X-Bivrotha-Property` / `X-Bivrotha-Secret`; or `clientId:` + `clientSecret:` for OAuth |
+| `setConsent(array $purposes)`                                     |                                       | Granted purposes; nothing is sent before this                                                                                                      |
+| `track($event, $props, $subject, $purpose)`                       | `POST /v1/events`                     | `true` if sent                                                                                                                                     |
+| `batch(array $events)`                                            | `POST /v1/batch`                      | Returns the number sent                                                                                                                            |
+| `identify($accountId, $anonymousId, $contact, $traits, $purpose)` | `POST /v1/identify`                   | Email and phone are normalised; the edge tokenises them                                                                                            |
+| `features($subject, $patterns, $purpose)`                         | `GET /v1/profiles/{subject}/features` |                                                                                                                                                    |
+| `recommend($slot, $catalog, $subject, $limit, $purpose, $extra)`  | `POST /v1/recommend`                  | The one recommend body; `$extra` carries `strategy`, `itemId`, `candidateIds`, `filters`, `rules`, ...                                             |
+| `Client::normalizeContact`, `Client::uuid7`                       |                                       | Helpers                                                                                                                                            |
 
 ## Compatibility and support
 
