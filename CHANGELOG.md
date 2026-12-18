@@ -5,6 +5,8 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 ## [Unreleased]
 
 ### Added
+- `new Client()` reads `BIVROTHA_EDGE_URL`, `BIVROTHA_API_KEY` and `BIVROTHA_PROPERTY_ID`
+  when unset (`NET_*` still work); `Client::envDefault($name)`.
 
 - `profile` (include, keys, explain), `get/set/clearPreferences`, `alias` (merge result),
   `eventFate`, `recentEvents`, `changes` and `changeStream` (SSE, `names: legacy`).
