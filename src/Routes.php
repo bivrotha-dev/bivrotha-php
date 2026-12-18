@@ -23,4 +23,9 @@ final class Routes
     public const VISITOR_TOKENS = '/v1/visitor-tokens';
     public const PROFILE_CHANGES = '/v1/profiles/changes';
     public const PROFILE_CHANGES_STREAM = '/v1/profiles/changes/stream';
+    public const PREFERENCE_HISTORY = '/v1/profiles/{subject}/preferences/history';
+    public const ALIAS = '/v1/alias';
+    public const EVENT_FATE = '/v1/events/{id}';
+    public const GROUP = '/v1/groups/{group}';
+    public const MESSAGES = '/v1/profiles/{subject}/messages';
 }

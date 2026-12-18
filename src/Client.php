@@ -268,7 +268,176 @@ class Client
     public function features(string $subject, array $patterns, string $purpose): ?array
     {
         $q = http_build_query(['keys' => implode(',', $patterns), 'purpose' => $purpose]);
-        return $this->send('GET', '/v1/profiles/' . rawurlencode($subject) . '/features?' . $q);
+        return $this->send('GET', self::subjectPath(Routes::PROFILE_FEATURES, $subject) . '?' . $q);
+    }
+
+    /**
+     * The profile document (PRO-1); an unknown subject is ['known' => false], not an error.
+     * $include and $keys narrow it; $explain adds why each value is there (PRO-4).
+     */
+    public function profile(
+        string $subject,
+        string $purpose = 'personalization',
+        ?array $include = null,
+        ?array $keys = null,
+        bool $explain = false
+    ): array {
+        $q = ['purpose' => $purpose];
+        if ($include) {
+            $q['include'] = implode(',', $include);
+        }
+        if ($keys) {
+            $q['keys'] = implode(',', $keys);
+        }
+        if ($explain) {
+            $q['explain'] = '1';
+        }
+        try {
+            $path = self::subjectPath(Routes::PROFILE, $subject) . '?' . http_build_query($q);
+            return $this->send('GET', $path) ?? [];
+        } catch (BivrothaException $e) {
+            if ($e->status === 404) {
+                return ['known' => false];
+            }
+            throw $e;
+        }
+    }
+
+    public function getPreferences(string $subject): array
+    {
+        return $this->send('GET', self::subjectPath(Routes::PROFILE_PREFERENCES, $subject)) ?? [];
+    }
+
+    /** Stated preferences (PREF-1); null as a value clears that key. Needs personalization. */
+    public function setPreferences(string $subject, array $values): bool
+    {
+        if (!$this->allowed('personalization')) {
+            return false;
+        }
+        $path = self::subjectPath(Routes::PROFILE_PREFERENCES, $subject);
+        $this->send('PUT', $path, ['values' => (object) $values], self::uuid7());
+        return true;
+    }
+
+    public function clearPreferences(string $subject): array
+    {
+        return $this->send('DELETE', self::subjectPath(Routes::PROFILE_PREFERENCES, $subject)) ?? [];
+    }
+
+    /**
+     * Joins an anonymous id to an account at login (ID-2) and says what happened:
+     * ['profileId', 'merged', 'accountWasKnown', 'eventsMoved']. null without consent; a
+     * shared-device clash throws BivrothaException 409 identity_conflict.
+     */
+    public function alias(
+        string $anonymousId,
+        string $accountId,
+        string $purpose = self::DEFAULT_PURPOSE
+    ): ?array {
+        if (!$this->allowed($purpose)) {
+            return null;
+        }
+        $body = ['anonymousId' => $anonymousId, 'accountId' => $accountId];
+        return $this->send('POST', Routes::ALIAS, $body);
+    }
+
+    /** Did it arrive: ['event' => ['id', 'status', 'reason', ...]]. */
+    public function eventFate(string $eventId): ?array
+    {
+        return $this->send('GET', str_replace('{id}', rawurlencode($eventId), Routes::EVENT_FATE));
+    }
+
+    /** Newest events of the property in any lane, by status and subject (P0-3). */
+    public function recentEvents(
+        ?string $status = null,
+        ?string $subject = null,
+        ?int $limit = null
+    ): ?array {
+        $q = self::query(compact('status', 'subject', 'limit'));
+        return $this->send('GET', $q === '' ? Routes::EVENTS : Routes::EVENTS . '?' . $q);
+    }
+
+    /** Changes after $after (PRO-10): ['changes', 'next']. $names 'legacy': segment_* kinds. */
+    public function changes(
+        ?string $after = null,
+        ?string $subject = null,
+        ?int $limit = null,
+        ?string $names = null
+    ): ?array {
+        $q = self::query(compact('after', 'subject', 'limit', 'names'));
+        return $this->send('GET', Routes::PROFILE_CHANGES . '?' . $q);
+    }
+
+    /**
+     * Follows the SSE change stream, calling $onChange per change, reconnecting from the last id
+     * with jittered backoff until $stop returns true. A 4xx other than 429 throws.
+     *
+     * @param callable(array):void $onChange
+     * @param ?callable():bool $stop
+     */
+    public function changeStream(
+        callable $onChange,
+        ?string $after = null,
+        ?string $subject = null,
+        ?string $names = null,
+        ?callable $stop = null
+    ): void {
+        $stop ??= static fn () => false;
+        $backoff = 1.0;
+        while (!$stop()) {
+            $q = self::query(compact('after', 'subject', 'names'));
+            $lines = ['connection: close', 'accept: text/event-stream'];
+            foreach ($this->authHeaders() as $k => $v) {
+                $lines[] = "{$k}: {$v}";
+            }
+            $ctx = stream_context_create(['http' => [
+                'method' => 'GET', 'header' => $lines, 'ignore_errors' => true,
+                'timeout' => max($this->timeout, 90.0), 'follow_location' => 0,
+                'protocol_version' => 1.1,
+            ]]);
+            $fp = @fopen($this->baseUrl . Routes::PROFILE_CHANGES_STREAM . '?' . $q, 'rb', false, $ctx);
+            if ($fp !== false) {
+                $head = (string) (stream_get_meta_data($fp)['wrapper_data'][0] ?? '');
+                $status = preg_match('#^HTTP/\S+ (\d{3})#', $head, $m) ? (int) $m[1] : 0;
+                if ($status >= 400 && $status < 500 && $status !== 429) {
+                    $body = (string) stream_get_contents($fp);
+                    fclose($fp);
+                    throw new BivrothaException($status, $body);
+                }
+                $parser = new Sse();
+                while ($status === 200 && !feof($fp) && !$stop()) {
+                    $chunk = fread($fp, 8192);
+                    if ($chunk === false) {
+                        break;
+                    }
+                    foreach ($parser->feed($chunk) as $ev) {
+                        if ($ev['event'] !== 'change') {
+                            continue;
+                        }
+                        $ch = json_decode($ev['data'], true, 512, JSON_THROW_ON_ERROR);
+                        $after = $ev['id'] !== '' ? $ev['id'] : (string) ($ch['id'] ?? '');
+                        $backoff = 1.0;
+                        $onChange($ch);
+                    }
+                }
+                fclose($fp);
+            }
+            if ($stop()) {
+                return;
+            }
+            ($this->sleep)($backoff / 2 + mt_rand() / mt_getrandmax() * $backoff);
+            $backoff = min($backoff * 2, 30.0);
+        }
+    }
+
+    private static function query(array $params): string
+    {
+        return http_build_query(array_filter($params, static fn ($v) => $v !== null));
+    }
+
+    private static function subjectPath(string $route, string $subject): string
+    {
+        return str_replace('{subject}', rawurlencode($subject), $route);
     }
 
     /**
@@ -288,7 +457,7 @@ class Client
     /** Who or what set each preference value (stated, inferred or network), newest first. */
     public function preferenceHistory(string $subject, int $limit = 100): ?array
     {
-        $path = '/v1/profiles/' . rawurlencode($subject) . '/preferences/history?limit=' . $limit;
+        $path = self::subjectPath(Routes::PREFERENCE_HISTORY, $subject) . '?limit=' . $limit;
         return $this->send('GET', $path);
     }
 
@@ -300,7 +469,7 @@ class Client
     {
         $allowed = ['kind', 'traits', 'members', 'addMembers', 'removeMembers'];
         $body = array_intersect_key($update, array_flip($allowed));
-        return $this->send('PUT', '/v1/groups/' . rawurlencode($groupId), $body);
+        return $this->send('PUT', str_replace('{group}', rawurlencode($groupId), Routes::GROUP), $body);
     }
 
     /** The group rolled up from its members' consent-gated documents (default analytics). */
@@ -312,7 +481,7 @@ class Client
     ): ?array {
         $params = array_filter(compact('purpose', 'after', 'limit'), static fn ($v) => $v !== null);
         $q = http_build_query($params);
-        $path = '/v1/groups/' . rawurlencode($groupId);
+        $path = str_replace('{group}', rawurlencode($groupId), Routes::GROUP);
         return $this->send('GET', $q === '' ? $path : $path . '?' . $q);
     }
 

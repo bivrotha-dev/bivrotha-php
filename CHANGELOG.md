@@ -6,6 +6,9 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- `profile` (include, keys, explain), `get/set/clearPreferences`, `alias` (merge result),
+  `eventFate`, `recentEvents`, `changes` and `changeStream` (SSE, `names: legacy`).
+- `features` sends `keys=`; routes come from the generated `Routes` class.
 - Local flag evaluation (`flag`, `flagValue`, `flagDecision`, `refreshFlags`, `Flags`; ruleset v2, ETag re-reads), `revoke`, an offline outbox (`offlineDir`, `flushOffline`).
 - `BivrothaException` parses the API error shape: `errorCode`, `fields`, `requestId`, `docs`, `retryable()`.
 - README documents every method, its edge route, retries and errors; links to the SDK support matrix and stability promise.

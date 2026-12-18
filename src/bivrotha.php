@@ -4,4 +4,5 @@
 require_once __DIR__ . '/BivrothaException.php';
 require_once __DIR__ . '/Flags.php';
 require_once __DIR__ . '/Routes.php';
+require_once __DIR__ . '/Sse.php';
 require_once __DIR__ . '/Client.php';
