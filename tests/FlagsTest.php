@@ -37,7 +37,8 @@ final class FlagsTest extends TestCase
 {
     private static function vectors(): array
     {
-        return json_decode((string) file_get_contents(__DIR__ . '/../../flags-v2-vectors.json'), true);
+        $p = __DIR__ . '/../testdata/flags-v2-vectors.json';
+        return json_decode((string) file_get_contents(is_file($p) ? $p : __DIR__ . '/../../flags-v2-vectors.json'), true);
     }
 
     public function testSharedV2Vectors(): void
