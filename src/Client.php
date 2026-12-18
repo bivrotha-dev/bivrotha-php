@@ -271,6 +271,13 @@ class Client
         return $this->send('GET', '/v1/profiles/' . rawurlencode($subject) . '/features?' . $q);
     }
 
+    /** Who or what set each preference value (stated, inferred or network), newest first. */
+    public function preferenceHistory(string $subject, int $limit = 100): ?array
+    {
+        $path = '/v1/profiles/' . rawurlencode($subject) . '/preferences/history?limit=' . $limit;
+        return $this->send('GET', $path);
+    }
+
     /** The one recommend body (docs/recommendations.md); $extra carries strategy, itemId, candidateIds, seenIds, filters, rules, fields. */
     public function recommend(?string $slot = null, ?string $catalog = null, ?string $subject = null, ?int $limit = null, ?string $purpose = null, array $extra = []): ?array
     {
