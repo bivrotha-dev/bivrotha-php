@@ -267,7 +267,7 @@ class Client
 
     public function features(string $subject, array $patterns, string $purpose): ?array
     {
-        $q = http_build_query(['names' => implode(',', $patterns), 'purpose' => $purpose]);
+        $q = http_build_query(['keys' => implode(',', $patterns), 'purpose' => $purpose]);
         return $this->send('GET', '/v1/profiles/' . rawurlencode($subject) . '/features?' . $q);
     }
 
