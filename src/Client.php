@@ -38,12 +38,33 @@ class Client
     private array $exposed = [];
     private ?string $outbox;
 
+    public const DEFAULT_EDGE_URL = 'https://edge.bivrotha.com';
+
+    /**
+     * The variables the CLI, the MCP server and every server SDK share (CLI-1): BIVROTHA_<name>
+     * wins; NET_<name> is the deprecated pre-rename spelling. Empty counts as unset.
+     */
+    public static function envDefault(string $name): ?string
+    {
+        $keys = ["BIVROTHA_$name", "NET_$name"];
+        if ($name === 'TOKEN') {
+            $keys[] = 'NET_API_TOKEN';
+        }
+        foreach ($keys as $k) {
+            $v = getenv($k);
+            if (is_string($v) && $v !== '') {
+                return $v;
+            }
+        }
+        return null;
+    }
+
     /**
      * @param ?string $propertyId set: $apiKey is a property secret, sent as X-Bivrotha-* headers
      * @param ?callable(float):void $sleep seconds; injectable for tests
      */
     public function __construct(
-        string $baseUrl,
+        ?string $baseUrl = null,
         private ?string $apiKey = null,
         private ?string $clientId = null,
         private ?string $clientSecret = null,
@@ -58,7 +79,14 @@ class Client
     ) {
         // Offline outbox: sends that fail transiently are kept on disk and replayed in order.
         $this->outbox = $offlineDir === null ? null : rtrim($offlineDir, '/') . '/bivrotha-outbox.jsonl';
-        if (($apiKey ?? '') === '' && (($clientId ?? '') === '' || ($clientSecret ?? '') === '')) {
+        // Unset baseUrl, apiKey and propertyId come from the variables the CLI and MCP server read.
+        $baseUrl ??= self::envDefault('EDGE_URL') ?? self::DEFAULT_EDGE_URL;
+        if ($this->apiKey === null && ($clientId ?? '') === '') {
+            $this->apiKey = self::envDefault('API_KEY');
+        }
+        $this->propertyId ??= self::envDefault('PROPERTY_ID');
+        $noCreds = ($clientId ?? '') === '' || ($clientSecret ?? '') === '';
+        if (($this->apiKey ?? '') === '' && $noCreds) {
             throw new \InvalidArgumentException('apiKey or clientId+clientSecret required');
         }
         $this->baseUrl = rtrim($baseUrl, '/');

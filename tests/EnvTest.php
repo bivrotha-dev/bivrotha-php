@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Bivrotha\Tests;
+
+use Bivrotha\Client;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/../src/bivrotha.php';
+
+final class EnvTest extends TestCase
+{
+    private const NAMES = [
+        'API_KEY', 'PROPERTY_ID', 'EDGE_URL', 'API_URL', 'TOKEN', 'ORG', 'API_TOKEN',
+    ];
+
+    protected function setUp(): void
+    {
+        foreach (['BIVROTHA_', 'NET_'] as $p) {
+            foreach (self::NAMES as $n) {
+                putenv($p . $n);
+            }
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        $this->setUp();
+    }
+
+    public function testNewNamesWin(): void
+    {
+        putenv('NET_ORG=old');
+        self::assertSame('old', Client::envDefault('ORG'));
+        putenv('BIVROTHA_ORG=new');
+        self::assertSame('new', Client::envDefault('ORG'));
+        putenv('NET_API_TOKEN=legacy');
+        self::assertSame('legacy', Client::envDefault('TOKEN'));
+    }
+
+    public function testClientReadsSharedVariables(): void
+    {
+        self::expectNotToPerformAssertions();
+        putenv('BIVROTHA_API_KEY=bvk_env');
+        putenv('BIVROTHA_PROPERTY_ID=p_env');
+        new Client();
+    }
+}

@@ -5,6 +5,8 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 ## [Unreleased]
 
 ### Added
+- `new Client()` reads `BIVROTHA_EDGE_URL`, `BIVROTHA_API_KEY` and `BIVROTHA_PROPERTY_ID`
+  when unset (`NET_*` still work); `Client::envDefault($name)`.
 
 - Local flag evaluation (`flag`, `flagValue`, `flagDecision`, `refreshFlags`, `Flags`; ruleset v2, ETag re-reads), `revoke`, an offline outbox (`offlineDir`, `flushOffline`).
 - `BivrothaException` parses the API error shape: `errorCode`, `fields`, `requestId`, `docs`, `retryable()`.
