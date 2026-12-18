@@ -587,7 +587,11 @@ class Client
         return $this->send('GET', $q === '' ? $path : $path . '?' . $q);
     }
 
-    /** The one recommend body (docs/recommendations.md); $extra carries strategy, itemId, candidateIds, seenIds, filters, rules, fields. */
+    /**
+     * The one recommend body (docs/recommendations.md); $extra carries strategy, itemId, candidateIds, candidates,
+     * seenIds, filters, rules, fields. candidates: [['id' => …, 'brand' => …, 'size' => …, 'price' => 74 or
+     * ['amount' => …, 'currency' => …]]]; the response's 'removed' lists ['id', 'reason'] for candidates left out.
+     */
     public function recommend(?string $slot = null, ?string $catalog = null, ?string $subject = null, ?int $limit = null, ?string $purpose = null, array $extra = []): ?array
     {
         $body = array_filter(array_merge($extra, compact('subject', 'slot', 'catalog', 'limit', 'purpose')), static fn ($v) => $v !== null);
