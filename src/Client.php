@@ -12,7 +12,7 @@ namespace Bivrotha;
  */
 class Client
 {
-    public const VERSION = '0.1.0';
+    public const VERSION = '0.3.0';
     public const DEFAULT_PURPOSE = 'analytics';
     /** Client credentials are exchanged at the management app, not the edge (C7). */
     public const DEFAULT_TOKEN_URL = 'https://app.bivrotha.com/api/oauth/token';
