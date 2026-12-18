@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/../src/bivrotha.php'; // also proves the Composer-free loader works
 
 /**
- * Runs sdk/py/conformance.json against a fake edge. PHP has no threads, so the edge is
+ * Runs the server section of sdk/conformance.json against a fake edge. PHP has no threads, so the edge is
  * `php -S` with tests/edge.php as router, recording requests into a temp dir.
  */
 final class ConformanceTest extends TestCase
@@ -47,9 +47,9 @@ final class ConformanceTest extends TestCase
 
     public static function cases(): iterable
     {
-        $file = is_file(__DIR__ . '/../testdata/conformance.json') ? __DIR__ . '/../testdata/conformance.json' : __DIR__ . '/../../py/conformance.json';
+        $file = is_file(__DIR__ . '/../testdata/conformance.json') ? __DIR__ . '/../testdata/conformance.json' : __DIR__ . '/../../conformance.json';
         $live = getenv('BV_EDGE_URL') && getenv('BV_PROPERTY_ID') && getenv('BV_PROPERTY_SECRET');
-        foreach (json_decode(file_get_contents($file), true)['cases'] as $c) {
+        foreach (json_decode(file_get_contents($file), true)['server']['cases'] as $c) {
             yield $c['name'] . '/fake' => [$c, false];
             if ($live && ($c['live'] ?? false)) {
                 yield $c['name'] . '/live' => [$c, true];
