@@ -10,10 +10,12 @@ namespace Bivrotha;
  * Consent is fail-closed: nothing is sent until setConsent() is called, and only
  * events whose purpose is granted leave the process.
  */
-final class Client
+class Client
 {
     public const VERSION = '0.1.0';
     public const DEFAULT_PURPOSE = 'analytics';
+    /** Client credentials are exchanged at the management app, not the edge (C7). */
+    public const DEFAULT_TOKEN_URL = 'https://app.bivrotha.com/api/oauth/token';
     /** Mirrors the generated map in sdk/go/envelope_gen.go (event.v1 Purpose enum). */
     public const PURPOSES = [
         'personalization' => 'PURPOSE_PERSONALIZATION', 'analytics' => 'PURPOSE_ANALYTICS',
@@ -30,6 +32,11 @@ final class Client
     private ?array $consent = null;
     private ?string $jwt = null;
     private float $jwtExp = 0;
+    /** @var array{0:array<string,array>,1:?string,2:string,3:float}|null flags, environment, etag, fetched at */
+    private ?array $flags = null;
+    /** @var array<string,true> */
+    private array $exposed = [];
+    private ?string $outbox;
 
     /**
      * @param ?string $propertyId set: $apiKey is a property secret, sent as X-Bivrotha-* headers
@@ -44,7 +51,13 @@ final class Client
         int $maxRetries = 3,
         private float $timeout = 10.0,
         ?callable $sleep = null,
+        private string $tokenUrl = self::DEFAULT_TOKEN_URL,
+        private float $flagsTtl = 30.0,
+        private ?string $environment = null,
+        ?string $offlineDir = null,
     ) {
+        // Offline outbox: sends that fail transiently are kept on disk and replayed in order.
+        $this->outbox = $offlineDir === null ? null : rtrim($offlineDir, '/') . '/bivrotha-outbox.jsonl';
         if (($apiKey ?? '') === '' && (($clientId ?? '') === '' || ($clientSecret ?? '') === '')) {
             throw new \InvalidArgumentException('apiKey or clientId+clientSecret required');
         }
@@ -69,7 +82,7 @@ final class Client
             return false;
         }
         $id = self::uuid7();
-        $this->send('POST', '/v1/events', $this->envelope($id, $event, $props, $subject, $purpose), $id);
+        $this->deliver(Routes::EVENTS, $this->envelope($id, $event, $props, $subject, $purpose), $id);
         return true;
     }
 
@@ -87,7 +100,7 @@ final class Client
             }
         }
         if ($items) {
-            $this->send('POST', '/v1/batch', ['events' => $items], self::uuid7());
+            $this->deliver(Routes::BATCH, ['events' => $items], self::uuid7());
         }
         return count($items);
     }
@@ -105,8 +118,151 @@ final class Client
         }
         $id = self::uuid7();
         $subject = ['accountId' => $accountId, 'anonymousId' => $anonymousId];
-        $this->send('POST', '/v1/identify', $this->envelope($id, 'identify', $traits, $subject, $purpose, $ids), $id);
+        $this->deliver(Routes::IDENTIFY, $this->envelope($id, 'identify', $traits, $subject, $purpose, $ids), $id);
         return true;
+    }
+
+    /**
+     * Withdraws purposes (all when null) for $subject: collection stops and derived data is dropped.
+     * $erase also deletes the subject's raw events, like a deletion request.
+     */
+    public function revoke(string $subject, ?array $purposes = null, bool $erase = false): ?array
+    {
+        $body = ['subject' => $subject];
+        if ($purposes !== null) {
+            $body['purposes'] = array_map(static fn ($p) => self::PURPOSES[$p] ?? $p, $purposes);
+        }
+        if ($erase) {
+            $body['erase'] = true;
+        }
+        return $this->send('POST', Routes::CONSENT_REVOKE, $body, self::uuid7());
+    }
+
+    /**
+     * Replays the offline outbox in order; stops at the first transient failure. A permanent 4xx
+     * drops that entry. Returns how many entries are still waiting.
+     */
+    public function flushOffline(): int
+    {
+        if ($this->outbox === null || !is_file($this->outbox)) {
+            return 0;
+        }
+        $fh = fopen($this->outbox, 'c+');
+        flock($fh, LOCK_EX);
+        $items = [];
+        while (($line = fgets($fh)) !== false) {
+            if (trim($line) !== '') {
+                $items[] = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
+            }
+        }
+        $left = [];
+        foreach ($items as $i => $it) {
+            try {
+                $this->send('POST', $it['path'], $it['body'], $it['idem']);
+            } catch (BivrothaException $e) {
+                if ($e->retryable()) {
+                    $left = array_slice($items, $i);
+                    break;
+                }
+            } catch (\RuntimeException) {
+                $left = array_slice($items, $i);
+                break;
+            }
+        }
+        ftruncate($fh, 0);
+        rewind($fh);
+        foreach ($left as $x) {
+            fwrite($fh, json_encode($x, JSON_UNESCAPED_SLASHES) . "\n");
+        }
+        flock($fh, LOCK_UN);
+        fclose($fh);
+        return count($left);
+    }
+
+    /** Fetches the flag document now (conditional on the last ETag). */
+    public function refreshFlags(): array
+    {
+        $h = $this->authHeaders();
+        if ($this->flags !== null && $this->flags[2] !== '') {
+            $h['if-none-match'] = $this->flags[2];
+        }
+        [$status, $raw, $etag] = $this->http('GET', $this->baseUrl . Routes::FLAGS, null, $h);
+        if ($status === 304 && $this->flags !== null) {
+            $this->flags[3] = microtime(true);
+            return $this->flags[0];
+        }
+        if ($status === 0) {
+            throw new \RuntimeException("bivrotha: GET /v1/flags: {$raw}");
+        }
+        if ($status >= 300) {
+            throw new BivrothaException($status, $raw);
+        }
+        $doc = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        $map = [];
+        foreach ($doc['flags'] ?? [] as $f) {
+            $map[$f['key']] = $f;
+        }
+        $this->flags = [$map, $doc['environment'] ?? null, $etag, microtime(true)];
+        return $map;
+    }
+
+    /**
+     * ['variant', 'value', 'exposure', 'reason']. $subject should be the account id once known.
+     * Without the personalization purpose, or for an unknown flag, the fallback. One $exposure
+     * event is logged per subject, flag and variant.
+     */
+    public function flagDecision(string $key, ?string $subject, array $segments = [], array $traits = [],
+                                 string $fallback = 'control'): array
+    {
+        $miss = ['variant' => $fallback, 'value' => $fallback, 'exposure' => false];
+        if (!$this->allowed('personalization')) {
+            return $miss + ['reason' => 'no_consent'];
+        }
+        try {
+            if ($this->flags === null || microtime(true) - $this->flags[3] >= $this->flagsTtl) {
+                $this->refreshFlags();
+            }
+        } catch (\RuntimeException | \JsonException) {
+            if ($this->flags === null) {
+                return $miss + ['reason' => 'unknown_flag'];
+            }
+        }
+        $f = $this->flags[0][$key] ?? null;
+        if ($f === null) {
+            return $miss + ['reason' => 'unknown_flag'];
+        }
+        $d = Flags::evaluate($f, [
+            'subject' => $subject, 'personalization' => true, 'segments' => $segments, 'traits' => $traits,
+            'environment' => $this->environment ?? $this->flags[1], 'now' => (int) floor(microtime(true) * 1000),
+        ]);
+        if ($d['exposure'] && ($subject ?? '') !== '') {
+            $this->expose($key, $d['variant'], $subject);
+        }
+        return $d + ['reason' => $d['exposure'] ? 'evaluated' : 'default'];
+    }
+
+    public function flag(string $key, ?string $subject, array $segments = [], array $traits = [],
+                         string $fallback = 'control'): string
+    {
+        return $this->flagDecision($key, $subject, $segments, $traits, $fallback)['variant'];
+    }
+
+    /** Typed value: $fallback without consent, for an unknown flag or a value of another type. */
+    public function flagValue(string $key, ?string $subject, mixed $fallback, array $segments = [],
+                              array $traits = []): mixed
+    {
+        $d = $this->flagDecision($key, $subject, $segments, $traits);
+        $v = in_array($d['reason'], ['evaluated', 'default'], true) ? $d['value'] : null;
+        if ($v === null || $fallback === null) {
+            return $v ?? $fallback;
+        }
+        if (is_bool($fallback) || is_bool($v)) {
+            return is_bool($v) && is_bool($fallback) ? $v : $fallback;
+        }
+        if (is_int($fallback) || is_float($fallback)) {
+            return is_int($v) || is_float($v) ? $v : $fallback;
+        }
+        return get_debug_type($v) === get_debug_type($fallback) ? $v : $fallback;
     }
 
     public function features(string $subject, array $patterns, string $purpose): ?array
@@ -119,7 +275,7 @@ final class Client
     public function recommend(?string $slot = null, ?string $catalog = null, ?string $subject = null, ?int $limit = null, ?string $purpose = null, array $extra = []): ?array
     {
         $body = array_filter(array_merge($extra, compact('subject', 'slot', 'catalog', 'limit', 'purpose')), static fn ($v) => $v !== null);
-        return $this->send('POST', '/v1/recommend', $body);
+        return $this->send('POST', Routes::RECOMMEND, $body);
     }
 
     /** Lowercase/trim email, E.164-ish phone. The edge tokenises; nothing is hashed client-side. */
@@ -155,7 +311,7 @@ final class Client
             return $this->jwt;
         }
         $form = http_build_query(['grant_type' => 'client_credentials', 'client_id' => $this->clientId, 'client_secret' => $this->clientSecret]);
-        [$status, $raw] = $this->http('POST', '/v1/oauth/token', $form, ['content-type' => 'application/x-www-form-urlencoded']);
+        [$status, $raw] = $this->http('POST', $this->tokenUrl, $form, ['content-type' => 'application/x-www-form-urlencoded']);
         if ($status >= 300) {
             throw new BivrothaException($status, 'token request failed');
         }
@@ -163,6 +319,49 @@ final class Client
         $this->jwt = $j['access_token'];
         $this->jwtExp = microtime(true) + $j['expires_in'];
         return $this->jwt;
+    }
+
+    private function authHeaders(): array
+    {
+        return $this->propertyId !== null
+            ? ['x-bivrotha-property' => $this->propertyId, 'x-bivrotha-secret' => (string) $this->apiKey]
+            : ['authorization' => 'Bearer ' . $this->token()];
+    }
+
+    private function expose(string $key, string $variant, string $subject): void
+    {
+        $k = "{$key}\0{$variant}\0{$subject}";
+        if (isset($this->exposed[$k]) || !$this->allowed(self::DEFAULT_PURPOSE)) {
+            return;
+        }
+        $this->exposed[$k] = true;
+        if (count($this->exposed) > 50000) { // bounded: forget the oldest; readouts dedupe repeats
+            array_shift($this->exposed);
+        }
+        try {
+            $this->track('$exposure', ['flag' => $key, 'variant' => $variant], ['anonymousId' => $subject]);
+        } catch (\RuntimeException) {
+            // an exposure must never break the caller's request
+        }
+    }
+
+    /**
+     * POST with retries; with an offline dir a transient failure is kept on disk (with its
+     * idempotency key, so a replay never double-counts) instead of thrown.
+     */
+    private function deliver(string $path, array $body, string $idem): void
+    {
+        try {
+            $this->send('POST', $path, $body, $idem);
+        } catch (\RuntimeException $e) {
+            if ($this->outbox === null || ($e instanceof BivrothaException && !$e->retryable())) {
+                throw $e;
+            }
+            $line = json_encode(['path' => $path, 'body' => $body, 'idem' => $idem], JSON_UNESCAPED_SLASHES);
+            file_put_contents($this->outbox, $line . "\n", FILE_APPEND | LOCK_EX);
+            return;
+        }
+        $this->flushOffline();
     }
 
     private function allowed(string $purpose): bool
@@ -196,16 +395,14 @@ final class Client
         $payload = $body === null ? null : json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         for ($attempt = 0; ; $attempt++) {
             $last = $attempt >= $this->maxRetries;
-            $h = $this->propertyId !== null
-                ? ['x-bivrotha-property' => $this->propertyId, 'x-bivrotha-secret' => (string) $this->apiKey]
-                : ['authorization' => 'Bearer ' . $this->token()];
+            $h = $this->authHeaders();
             if ($payload !== null) {
                 $h['content-type'] = 'application/json';
             }
             if ($idem !== null) {
                 $h['idempotency-key'] = $idem;
             }
-            [$status, $raw] = $this->http($method, $path, $payload, $h);
+            [$status, $raw] = $this->http($method, $this->baseUrl . $path, $payload, $h);
             if ($status === 0) { // transport error
                 if ($last) {
                     throw new \RuntimeException("bivrotha: {$method} {$path}: {$raw}");
@@ -219,8 +416,8 @@ final class Client
         }
     }
 
-    /** @return array{int,string} status (0 on transport error) and body */
-    private function http(string $method, string $path, ?string $payload, array $headers): array
+    /** @return array{int,string,string} status (0 on transport error), body and ETag */
+    protected function http(string $method, string $url, ?string $payload, array $headers): array
     {
         $lines = ['connection: close'];
         foreach ($headers as $k => $v) {
@@ -230,16 +427,22 @@ final class Client
             'method' => $method, 'header' => $lines, 'content' => $payload ?? '',
             'timeout' => $this->timeout, 'ignore_errors' => true, 'follow_location' => 0, 'protocol_version' => 1.1,
         ]]);
-        $fp = @fopen($this->baseUrl . $path, 'rb', false, $ctx);
+        $fp = @fopen($url, 'rb', false, $ctx);
         if ($fp === false) {
-            return [0, error_get_last()['message'] ?? 'request failed'];
+            return [0, error_get_last()['message'] ?? 'request failed', ''];
         }
         $resHeaders = stream_get_meta_data($fp)['wrapper_data'] ?? [];
         $raw = (string) stream_get_contents($fp);
         fclose($fp);
         if (!preg_match('#^HTTP/\S+ (\d{3})#', (string) ($resHeaders[0] ?? ''), $m)) {
-            return [0, 'malformed response'];
+            return [0, 'malformed response', ''];
         }
-        return [(int) $m[1], $raw];
+        $etag = '';
+        foreach ($resHeaders as $line) {
+            if (stripos((string) $line, 'etag:') === 0) {
+                $etag = trim(substr((string) $line, 5));
+            }
+        }
+        return [(int) $m[1], $raw, $etag];
     }
 }
