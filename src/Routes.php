@@ -20,4 +20,5 @@ final class Routes
     public const PROFILE = '/v1/profiles/{subject}';
     public const PROFILE_FEATURES = '/v1/profiles/{subject}/features';
     public const PROFILE_PREFERENCES = '/v1/profiles/{subject}/preferences';
+    public const VISITOR_TOKENS = '/v1/visitor-tokens';
 }

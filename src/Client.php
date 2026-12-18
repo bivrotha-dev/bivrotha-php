@@ -271,6 +271,20 @@ class Client
         return $this->send('GET', '/v1/profiles/' . rawurlencode($subject) . '/features?' . $q);
     }
 
+    /**
+     * Mints a visitor token (PRO-6) for the anonymous visitor this server served; their browser
+     * sends it as X-Bivrotha-Visitor to read or change only that visitor's profile.
+     * Returns ['token', 'header', 'subject', 'expiresAt']. $ttlSeconds: 60 to 2592000 (null = 24h).
+     */
+    public function visitorToken(string $subject, ?int $ttlSeconds = null): ?array
+    {
+        $body = ['subject' => $subject];
+        if ($ttlSeconds !== null) {
+            $body['ttlSeconds'] = $ttlSeconds;
+        }
+        return $this->send('POST', Routes::VISITOR_TOKENS, $body);
+    }
+
     /** The one recommend body (docs/recommendations.md); $extra carries strategy, itemId, candidateIds, seenIds, filters, rules, fields. */
     public function recommend(?string $slot = null, ?string $catalog = null, ?string $subject = null, ?int $limit = null, ?string $purpose = null, array $extra = []): ?array
     {
