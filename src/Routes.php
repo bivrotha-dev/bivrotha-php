@@ -20,4 +20,6 @@ final class Routes
     public const PROFILE = '/v1/profiles/{subject}';
     public const PROFILE_FEATURES = '/v1/profiles/{subject}/features';
     public const PROFILE_PREFERENCES = '/v1/profiles/{subject}/preferences';
+    public const PROFILE_CHANGES = '/v1/profiles/changes';
+    public const PROFILE_CHANGES_STREAM = '/v1/profiles/changes/stream';
 }
