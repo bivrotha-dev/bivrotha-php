@@ -458,6 +458,80 @@ class Client
         }
     }
 
+    // Management API (EV-10, REC-3): the host the token URL points at, like the py SDK.
+    private function mgmt(string $path, array $q = []): string
+    {
+        $url = rtrim(explode('/api/oauth/token', $this->tokenUrl, 2)[0], '/') . '/api/v1' . $path;
+        $qs = http_build_query(array_filter($q, static fn ($v) => $v !== null && $v !== ''));
+        return $qs === '' ? $url : $url . '?' . $qs;
+    }
+
+    /** DELETE /events by subject, event id or time range; $dryRun counts without deleting. */
+    public function deleteEvents(?string $subject = null, ?string $eventId = null, ?string $from = null,
+                                 ?string $to = null, ?string $eventName = null, bool $dryRun = false): ?array
+    {
+        if (!$subject && !$eventId && !$from && !$to) {
+            throw new \InvalidArgumentException('subject, eventId or a time range required');
+        }
+        return $this->send('DELETE', $this->mgmt('/events', [
+            'subject' => $subject, 'eventId' => $eventId, 'from' => $from, 'to' => $to,
+            'eventName' => $eventName, 'propertyId' => $this->propertyId, 'dryRun' => $dryRun ? 'true' : null,
+        ]), null, self::uuid7());
+    }
+
+    /** POST /events/refunds: full refund when $amount (a decimal string) is null. */
+    public function refund(string $eventId, string $reason, ?string $amount = null, ?string $currency = null): ?array
+    {
+        $body = array_filter(['eventId' => $eventId, 'reason' => $reason, 'amount' => $amount, 'currency' => $currency],
+            static fn ($v) => $v !== null);
+        return $this->send('POST', $this->mgmt('/events/refunds'), $body, self::uuid7());
+    }
+
+    /** GET /events/refunds, optionally for one purchase. */
+    public function refunds(?string $eventId = null): ?array
+    {
+        return $this->send('GET', $this->mgmt('/events/refunds', ['eventId' => $eventId]));
+    }
+
+    /** PUT /catalogs/items in chunks of 1000. mode "replace" over more than one chunk uses a replace
+     *  session: nothing is deleted until commit; a failed chunk aborts it. */
+    public function catalogUpsert(array $items, string $catalog = 'default', string $mode = 'upsert'): array
+    {
+        if (!$items) {
+            return ['upserted' => 0];
+        }
+        $url = $this->mgmt('/catalogs/items');
+        $rid = null;
+        if ($mode === 'replace' && count($items) > 1000) {
+            $rid = $this->send('POST', $url . '/replace', ['catalog' => $catalog], self::uuid7())['replaceId'];
+        }
+        $upserted = 0;
+        $deleted = null;
+        try {
+            foreach (array_chunk($items, 1000) as $chunk) {
+                $body = ['catalog' => $catalog, 'mode' => $mode, 'items' => $chunk];
+                if ($rid !== null) {
+                    $body['replaceId'] = $rid;
+                }
+                $r = $this->send('PUT', $url, $body, self::uuid7()) ?? [];
+                $upserted += $r['upserted'] ?? 0;
+                $deleted = $r['deleted'] ?? $deleted;
+            }
+            if ($rid !== null) {
+                $deleted = $this->send('POST', $url . '/replace/commit', ['catalog' => $catalog, 'replaceId' => $rid], self::uuid7())['deleted'];
+            }
+        } catch (\Throwable $e) {
+            if ($rid !== null) {
+                try {
+                    $this->send('DELETE', $url . '/replace?' . http_build_query(['replaceId' => $rid]));
+                } catch (\Throwable) {
+                }
+            }
+            throw $e;
+        }
+        return $deleted === null ? ['upserted' => $upserted] : ['upserted' => $upserted, 'deleted' => $deleted];
+    }
+
     private static function query(array $params): string
     {
         return http_build_query(array_filter($params, static fn ($v) => $v !== null));
@@ -644,7 +718,7 @@ class Client
             if ($idem !== null) {
                 $h['idempotency-key'] = $idem;
             }
-            [$status, $raw] = $this->http($method, $this->baseUrl . $path, $payload, $h);
+            [$status, $raw] = $this->http($method, preg_match('#^https?://#', $path) ? $path : $this->baseUrl . $path, $payload, $h);
             if ($status === 0) { // transport error
                 if ($last) {
                     throw new \RuntimeException("bivrotha: {$method} {$path}: {$raw}");
