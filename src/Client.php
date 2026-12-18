@@ -82,7 +82,7 @@ class Client
             return false;
         }
         $id = self::uuid7();
-        $this->deliver('/v1/events', $this->envelope($id, $event, $props, $subject, $purpose), $id);
+        $this->deliver(Routes::EVENTS, $this->envelope($id, $event, $props, $subject, $purpose), $id);
         return true;
     }
 
@@ -100,7 +100,7 @@ class Client
             }
         }
         if ($items) {
-            $this->deliver('/v1/batch', ['events' => $items], self::uuid7());
+            $this->deliver(Routes::BATCH, ['events' => $items], self::uuid7());
         }
         return count($items);
     }
@@ -118,7 +118,7 @@ class Client
         }
         $id = self::uuid7();
         $subject = ['accountId' => $accountId, 'anonymousId' => $anonymousId];
-        $this->deliver('/v1/identify', $this->envelope($id, 'identify', $traits, $subject, $purpose, $ids), $id);
+        $this->deliver(Routes::IDENTIFY, $this->envelope($id, 'identify', $traits, $subject, $purpose, $ids), $id);
         return true;
     }
 
@@ -135,7 +135,7 @@ class Client
         if ($erase) {
             $body['erase'] = true;
         }
-        return $this->send('POST', '/v1/consent/revoke', $body, self::uuid7());
+        return $this->send('POST', Routes::CONSENT_REVOKE, $body, self::uuid7());
     }
 
     /**
@@ -186,7 +186,7 @@ class Client
         if ($this->flags !== null && $this->flags[2] !== '') {
             $h['if-none-match'] = $this->flags[2];
         }
-        [$status, $raw, $etag] = $this->http('GET', $this->baseUrl . '/v1/flags', null, $h);
+        [$status, $raw, $etag] = $this->http('GET', $this->baseUrl . Routes::FLAGS, null, $h);
         if ($status === 304 && $this->flags !== null) {
             $this->flags[3] = microtime(true);
             return $this->flags[0];
@@ -275,7 +275,7 @@ class Client
     public function recommend(?string $slot = null, ?string $catalog = null, ?string $subject = null, ?int $limit = null, ?string $purpose = null, array $extra = []): ?array
     {
         $body = array_filter(array_merge($extra, compact('subject', 'slot', 'catalog', 'limit', 'purpose')), static fn ($v) => $v !== null);
-        return $this->send('POST', '/v1/recommend', $body);
+        return $this->send('POST', Routes::RECOMMEND, $body);
     }
 
     /** Lowercase/trim email, E.164-ish phone. The edge tokenises; nothing is hashed client-side. */
