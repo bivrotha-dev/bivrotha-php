@@ -292,6 +292,30 @@ class Client
         return $this->send('GET', $path);
     }
 
+    /**
+     * Account or group profile (PRO-12): traits merge, members replaces the list, addMembers /
+     * removeMembers change it. Members are ['subject' => ..., 'role' => ...].
+     */
+    public function setGroup(string $groupId, array $update): ?array
+    {
+        $allowed = ['kind', 'traits', 'members', 'addMembers', 'removeMembers'];
+        $body = array_intersect_key($update, array_flip($allowed));
+        return $this->send('PUT', '/v1/groups/' . rawurlencode($groupId), $body);
+    }
+
+    /** The group rolled up from its members' consent-gated documents (default analytics). */
+    public function getGroup(
+        string $groupId,
+        ?string $purpose = null,
+        ?string $after = null,
+        ?int $limit = null
+    ): ?array {
+        $params = array_filter(compact('purpose', 'after', 'limit'), static fn ($v) => $v !== null);
+        $q = http_build_query($params);
+        $path = '/v1/groups/' . rawurlencode($groupId);
+        return $this->send('GET', $q === '' ? $path : $path . '?' . $q);
+    }
+
     /** The one recommend body (docs/recommendations.md); $extra carries strategy, itemId, candidateIds, seenIds, filters, rules, fields. */
     public function recommend(?string $slot = null, ?string $catalog = null, ?string $subject = null, ?int $limit = null, ?string $purpose = null, array $extra = []): ?array
     {
