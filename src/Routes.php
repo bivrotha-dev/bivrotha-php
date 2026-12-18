@@ -28,4 +28,10 @@ final class Routes
     public const EVENT_FATE = '/v1/events/{id}';
     public const GROUP = '/v1/groups/{group}';
     public const MESSAGES = '/v1/profiles/{subject}/messages';
+    public const TRAITS = '/v1/traits';
+    public const GROUP_EVENT = '/v1/group';
+    public const PROFILE_LOOKUP = '/v1/profiles/lookup';
+    public const BULK_IMPORT = '/v1/import';
+    public const SEGMENT_MEMBERSHIP = '/v1/segments/{segment}/membership/{subject}';
+    public const CONSENT = '/v1/consent/{subject}';
 }
