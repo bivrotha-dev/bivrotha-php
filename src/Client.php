@@ -598,6 +598,26 @@ class Client
         return $this->send('POST', Routes::RECOMMEND, $body);
     }
 
+    /**
+     * What visitors like this one went on to do (POST /v1/lookalike, docs/lookalikes.md): aggregates over
+     * >= 50 similar past visitors, never ids. Works from `$context` alone; nothing is attached for you.
+     */
+    public function lookalike(?array $context = null, ?array $subject = null, ?array $consent = null, ?string $scope = null, ?array $outcomes = null, ?bool $explain = null): ?array
+    {
+        $body = array_filter(compact('subject', 'context', 'consent', 'scope', 'outcomes', 'explain'), static fn ($v) => $v !== null);
+        return $this->send('POST', Routes::LOOKALIKE, $body);
+    }
+
+    /** Similarity to a seed (segment, audience, list, `best_customers`): ['score' => .., 'percentile' => ..]. */
+    public function lookalikeScore(string $seed, ?array $subject = null, ?array $context = null): ?array
+    {
+        if ($seed === '') {
+            throw new \InvalidArgumentException('lookalikeScore: seed is required');
+        }
+        $body = array_filter(compact('seed', 'subject', 'context'), static fn ($v) => $v !== null);
+        return $this->send('POST', Routes::LOOKALIKE_SCORE, $body);
+    }
+
     /** Lowercase/trim email, E.164-ish phone. The edge tokenises; nothing is hashed client-side. */
     public static function normalizeContact(array $c): array
     {
@@ -712,7 +732,8 @@ class Client
 
     private function send(string $method, string $path, ?array $body = null, ?string $idem = null): ?array
     {
-        $payload = $body === null ? null : json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        // [] is an empty object on the wire, not an array
+        $payload = $body === null ? null : ($body === [] ? '{}' : json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
         for ($attempt = 0; ; $attempt++) {
             $last = $attempt >= $this->maxRetries;
             $h = $this->authHeaders();

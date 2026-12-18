@@ -16,6 +16,8 @@ final class Routes
     public const FLAGS = '/v1/flags';
     public const FLAGS_STREAM = '/v1/flags/stream';
     public const RECOMMEND = '/v1/recommend';
+    public const LOOKALIKE = '/v1/lookalike';
+    public const LOOKALIKE_SCORE = '/v1/lookalike/score';
     public const SDK_CONFIG = '/v1/sdk-config';
     public const PROFILE = '/v1/profiles/{subject}';
     public const PROFILE_FEATURES = '/v1/profiles/{subject}/features';
