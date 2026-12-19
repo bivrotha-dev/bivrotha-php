@@ -46,4 +46,21 @@ final class EnvTest extends TestCase
         putenv('BIVROTHA_PROPERTY_ID=p_env');
         new Client();
     }
+
+    public function testApiKeyPrefixWarnsOnce(): void
+    {
+        $warnings = [];
+        set_error_handler(static function (int $no, string $msg) use (&$warnings): bool {
+            $warnings[] = $msg;
+            return true;
+        }, E_USER_WARNING);
+        try {
+            new Client(apiKey: 'bvk_x');
+            self::assertSame([], $warnings);
+            new Client(apiKey: 'bvp_x');
+        } finally {
+            restore_error_handler();
+        }
+        self::assertSame(['bivrotha: apiKey: expected a bvk_ secret key'], $warnings);
+    }
 }
