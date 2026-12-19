@@ -37,4 +37,5 @@ final class Routes
     public const SEGMENT_MEMBERSHIP = '/v1/segments/{segment}/membership/{subject}';
     public const CONSENT = '/v1/consent/{subject}';
     public const EVENT_FATES = '/v1/events/fates';
+    public const ALIAS_BATCH = '/v1/alias/batch';
 }
