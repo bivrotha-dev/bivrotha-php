@@ -42,7 +42,7 @@ final class ManagementTest extends TestCase
         return $out;
     }
 
-    private static function run(Client $cl, array $call): mixed
+    private static function call(Client $cl, array $call): mixed
     {
         $pick = static fn (string ...$ks) => array_intersect_key($call, array_flip($ks));
         $a = $cl->aspects();
@@ -65,7 +65,7 @@ final class ManagementTest extends TestCase
         $cl->exchanges = $c['exchanges'];
         if (isset($c['error'])) {
             try {
-                self::run($cl, $c['call']);
+                self::call($cl, $c['call']);
                 self::fail('expected an error');
             } catch (BivrothaException $e) {
                 self::assertSame([$c['error']['status'], $c['error']['code']], [$e->status, $e->errorCode]);
@@ -75,7 +75,7 @@ final class ManagementTest extends TestCase
                 }
             }
         } else {
-            self::assertEquals($c['result'], self::run($cl, $c['call']));
+            self::assertEquals($c['result'], self::call($cl, $c['call']));
         }
         self::assertSame([], $cl->exchanges);
         foreach ($c['exchanges'] as $i => $x) {
