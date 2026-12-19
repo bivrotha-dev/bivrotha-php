@@ -37,7 +37,7 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 - Local flag evaluation (`flag`, `flagValue`, `flagDecision`, `refreshFlags`, `Flags`; ruleset v2, ETag re-reads), `revoke`, an offline outbox (`offlineDir`, `flushOffline`).
 - `BivrothaException` parses the API error shape: `errorCode`, `fields`, `requestId`, `docs`, `retryable()`.
 - README documents every method, its edge route, retries and errors; links to the SDK support matrix and stability promise.
-- Release workflow publishes to the registry when enabled (see the monorepo `docs/sdk-releasing.md`).
+- Release workflow publishes to the registry when enabled (see the monorepo `docs/runbooks/sdk-releasing.md`).
 
 ### Fixed
 
