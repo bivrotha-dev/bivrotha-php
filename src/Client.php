@@ -223,7 +223,7 @@ class Client
             throw new \RuntimeException("bivrotha: GET /v1/flags: {$raw}");
         }
         if ($status >= 300) {
-            throw new BivrothaException($status, $raw);
+            throw BivrothaException::fromResponse($status, $raw);
         }
         $doc = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
         $map = [];
@@ -430,7 +430,7 @@ class Client
                 if ($status >= 400 && $status < 500 && $status !== 429) {
                     $body = (string) stream_get_contents($fp);
                     fclose($fp);
-                    throw new BivrothaException($status, $body);
+                    throw BivrothaException::fromResponse($status, $body);
                 }
                 $parser = new Sse();
                 while ($status === 200 && !feof($fp) && !$stop()) {
@@ -464,6 +464,51 @@ class Client
         $url = rtrim(explode('/api/oauth/token', $this->tokenUrl, 2)[0], '/') . '/api/v1' . $path;
         $qs = http_build_query(array_filter($q, static fn ($v) => $v !== null && $v !== ''));
         return $qs === '' ? $url : $url . '?' . $qs;
+    }
+
+    /**
+     * Every item of a management list ('/audiences', '/aspects', ...), fetched lazily page by page until
+     * nextCursor is null. The query (sort, limit, search, filter[field]) is kept; the caller's array is a copy.
+     */
+    public function paginate(string $path, array $query = []): \Generator
+    {
+        while (true) {
+            $page = $this->send('GET', $this->mgmt($path, $query)) ?? [];
+            foreach (['items', 'rows', 'members', 'nodes'] as $k) {
+                if (isset($page[$k])) {
+                    yield from $page[$k];
+                    break;
+                }
+            }
+            if (($page['nextCursor'] ?? null) === null) {
+                return;
+            }
+            $query['cursor'] = $page['nextCursor'];
+        }
+    }
+
+    /** The aspect catalogue: list, all, get, domains, setOverride, clearOverride. */
+    public function aspects(): Aspects
+    {
+        return new Aspects(
+            fn (string $m, string $p, array $q, ?array $b) => $this->send($m, $this->mgmt($p, $q), $b),
+            fn (string $p, array $q) => $this->paginate($p, $q),
+        );
+    }
+
+    /** GET /billing: plan, period, usage and devLookups ['used', 'limit']. */
+    public function billing(): ?array
+    {
+        return $this->send('GET', $this->mgmt('/billing'));
+    }
+
+    /**
+     * POST /schemas/vocabulary -> ['vocabulary', 'events' => [['eventName', 'status', 'error'?]]]. $merge also adds
+     * the vocabulary's missing optional fields to events the org already registered.
+     */
+    public function installVocabulary(string $version = 'v1', bool $merge = false): ?array
+    {
+        return $this->send('POST', $this->mgmt('/schemas/vocabulary', ['version' => $version, 'merge' => $merge ? 'true' : null]));
     }
 
     /** DELETE /events by subject, event id or time range; $dryRun counts without deleting. */
@@ -751,7 +796,7 @@ class Client
             } elseif ($status < 300) {
                 return $raw === '' || $status === 204 ? null : json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
             } elseif (!($status === 429 || $status >= 500) || $last) {
-                throw new BivrothaException($status, $raw);
+                throw BivrothaException::fromResponse($status, $raw);
             }
             ($this->sleep)(mt_rand() / mt_getrandmax() * min(5.0, 0.1 * 2 ** $attempt));
         }

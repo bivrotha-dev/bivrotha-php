@@ -50,6 +50,29 @@ retried (3 times, jittered backoff, same idempotency key) before the error is ra
 | `tokenUrl:`                                                                                        |                                       | Client-credentials endpoint, default `https://app.bivrotha.com/api/oauth/token`                                                                    |
 | `Client::normalizeContact`, `Client::uuid7`                                                        |                                       | Helpers                                                                                                                                            |
 
+Typed subclasses of `BivrothaException`: `Bivrotha\PlanUpgradeRequired` (402; `->requiredPlan`, `->feature`)
+and `Bivrotha\InvalidCursor` (`->errorCode === 'invalid_cursor'`). A 403 keeps the server's code, e.g. `server_only`.
+
+## Management API
+
+Calls `/api/v1` on the host your `tokenUrl:` points at.
+
+```php
+$client->aspects()->list(search: 'age', domain: 'demographics', limit: 50);   // items, total, nextCursor
+foreach ($client->aspects()->all(domain: 'demographics') as $a) {             // pages lazily
+    echo $a['key'], "\n";
+}
+$client->aspects()->get('demographics.age_band', 2);                          // + relations, graph
+$client->aspects()->domains();
+$client->aspects()->setOverride('demographics.age_band', ['label' => 'Age group']);
+$client->aspects()->clearOverride('demographics.age_band');
+
+foreach ($client->paginate('/audiences', ['sort' => '-createdAt']) as $aud) {  // any management list
+}
+$client->billing()['devLookups'];                                             // used, limit
+$client->installVocabulary('v1', merge: true);
+```
+
 ## Compatibility and support
 
 - Feature support across every SDK: [SDK support matrix](SUPPORT-MATRIX.md). Every SDK runs the one shared conformance file (`sdk/conformance.json`, `testdata/conformance.json` in this repo): consent gating, batching, retries, UUIDv7 ids, purposes.

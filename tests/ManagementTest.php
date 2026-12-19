@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Bivrotha\Tests;
+
+use Bivrotha\BivrothaException;
+use Bivrotha\Client;
+use Bivrotha\PlanUpgradeRequired;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/../src/bivrotha.php';
+
+/** Client whose transport answers scripted exchanges and records what was asked. */
+final class ScriptedClient extends Client
+{
+    public array $exchanges = [];
+    public array $seen = [];
+
+    protected function http(string $method, string $url, ?string $payload, array $headers): array
+    {
+        $u = parse_url($url);
+        parse_str($u['query'] ?? '', $q);
+        $this->seen[] = ['method' => $method, 'host' => $u['host'], 'path' => $u['path'], 'query' => $q,
+            'body' => $payload === null ? null : json_decode($payload, true)];
+        $x = array_shift($this->exchanges);
+        return [$x['status'], $x['response'] === null ? '' : json_encode($x['response']), ''];
+    }
+}
+
+/** The management section of sdk/conformance.json. */
+final class ManagementTest extends TestCase
+{
+    public static function cases(): array
+    {
+        $file = file_exists(__DIR__ . '/../testdata/conformance.json') ? __DIR__ . '/../testdata/conformance.json' : __DIR__ . '/../../conformance.json';
+        $out = [];
+        foreach (json_decode((string) file_get_contents($file), true)['management']['cases'] as $c) {
+            $out[$c['name']] = [$c];
+        }
+        return $out;
+    }
+
+    private static function run(Client $cl, array $call): mixed
+    {
+        $pick = static fn (string ...$ks) => array_intersect_key($call, array_flip($ks));
+        $a = $cl->aspects();
+        return match ($call['op']) {
+            'aspects.list' => $a->list(...$pick('search', 'domain', 'sensitivity', 'limit', 'cursor')),
+            'aspects.all' => iterator_to_array($a->all(...$pick('search', 'domain', 'sensitivity', 'limit')), false),
+            'aspects.get' => $a->get($call['key'], $call['depth'] ?? null),
+            'aspects.setOverride' => $a->setOverride($call['key'], $call['override']),
+            'aspects.clearOverride' => $a->clearOverride($call['key']),
+            'paginate' => iterator_to_array($cl->paginate($call['path'], $call['query']), false),
+            'billing' => $cl->billing(),
+            default => $cl->installVocabulary($call['version'] ?? 'v1', $call['merge'] ?? false),
+        };
+    }
+
+    #[DataProvider('cases')]
+    public function testConformance(array $c): void
+    {
+        $cl = new ScriptedClient(baseUrl: 'https://edge', apiKey: 'k', sleep: static fn () => null, tokenUrl: 'https://app/api/oauth/token');
+        $cl->exchanges = $c['exchanges'];
+        if (isset($c['error'])) {
+            try {
+                self::run($cl, $c['call']);
+                self::fail('expected an error');
+            } catch (BivrothaException $e) {
+                self::assertSame([$c['error']['status'], $c['error']['code']], [$e->status, $e->errorCode]);
+                if (isset($c['error']['requiredPlan'])) {
+                    self::assertInstanceOf(PlanUpgradeRequired::class, $e);
+                    self::assertSame([$c['error']['requiredPlan'], $c['error']['feature']], [$e->requiredPlan, $e->feature]);
+                }
+            }
+        } else {
+            self::assertEquals($c['result'], self::run($cl, $c['call']));
+        }
+        self::assertSame([], $cl->exchanges);
+        foreach ($c['exchanges'] as $i => $x) {
+            $r = $x['request'];
+            self::assertSame([$r['method'], 'app', $r['path']], [$cl->seen[$i]['method'], $cl->seen[$i]['host'], $cl->seen[$i]['path']]);
+            self::assertEquals($r['query'], $cl->seen[$i]['query']);
+            if (array_key_exists('body', $r)) {
+                self::assertEquals($r['body'], $cl->seen[$i]['body']);
+            }
+        }
+    }
+}
