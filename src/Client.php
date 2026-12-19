@@ -787,6 +787,7 @@ class Client
         $payload = $body === null ? null : ($body === [] ? '{}' : json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
         for ($attempt = 0; ; $attempt++) {
             $last = $attempt >= $this->maxRetries;
+            $wait = 0.0;
             $h = $this->authHeaders();
             if ($payload !== null) {
                 $h['content-type'] = 'application/json';
@@ -801,10 +802,14 @@ class Client
                 }
             } elseif ($status < 300) {
                 return $raw === '' || $status === 204 ? null : json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-            } elseif (!($status === 429 || $status >= 500) || $last) {
-                throw BivrothaException::fromResponse($status, $raw);
+            } else {
+                $err = BivrothaException::fromResponse($status, $raw);
+                if (!$err->retryable() || $last) {
+                    throw $err;
+                }
+                $wait = (float) $err->retryAfter;
             }
-            ($this->sleep)(mt_rand() / mt_getrandmax() * min(5.0, 0.1 * 2 ** $attempt));
+            ($this->sleep)(max($wait, mt_rand() / mt_getrandmax() * min(5.0, 0.1 * 2 ** $attempt)));
         }
     }
 
