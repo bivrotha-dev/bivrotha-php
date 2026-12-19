@@ -48,6 +48,7 @@ final class Routes
     public const WHOAMI = '/v1/whoami';
     public const PROFILE_CONTACTS = '/v1/profiles/{subject}/contacts';
     public const PROFILE_CONTACT = '/v1/profiles/{subject}/contacts/{id}';
+    public const IMPORT_STATUS = '/v1/import/status';
     public const CONSENT_CHANGE = '/v1/consent/changes/{changeId}';
     public const HANDOFF_ISSUE = '/v1/handoff/issue';
     public const HANDOFF_REDEEM = '/v1/handoff/redeem';
