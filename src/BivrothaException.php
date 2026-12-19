@@ -15,8 +15,8 @@ class BivrothaException extends \RuntimeException
     public readonly array $fields;
     public readonly ?string $requestId;
     public readonly ?string $docs;
-    /** Seconds to wait before trying again, from the body's retryAfter; 0 when it names none. */
-    public readonly int $retryAfter;
+    /** Seconds to wait before trying again: the Retry-After header, else the body's retryAfter; 0 when neither. */
+    public int $retryAfter = 0;
     private readonly ?bool $bodyRetryable;
 
     public function __construct(public readonly int $status, public readonly string $body, ?string $code = null)
@@ -37,9 +37,12 @@ class BivrothaException extends \RuntimeException
     }
 
     /** The one place an HTTP failure becomes an exception; 403 keeps its code (server_only, forbidden). */
-    public static function fromResponse(int $status, string $body): self
+    public static function fromResponse(int $status, string $body, ?string $retryAfter = null): self
     {
         $e = new self($status, $body);
+        if ($retryAfter !== null && ctype_digit(trim($retryAfter))) {
+            $e->retryAfter = (int) trim($retryAfter);
+        }
         if ($e->errorCode === 'plan_upgrade_required') {
             return new PlanUpgradeRequired($status, $body);
         }
@@ -52,6 +55,9 @@ class BivrothaException extends \RuntimeException
     /** The body's retryable when the server sent it, else true for 408, 429 and 5xx. */
     public function retryable(): bool
     {
-        return $this->bodyRetryable ?? $this->status === 408 || $this->status === 429 || $this->status >= 500;
+        if ($this->errorCode === 'erase_rate_limited') { // the hourly erase budget does not refill by retrying
+            return false;
+        }
+        return $this->bodyRetryable ?? ($this->status === 408 || $this->status === 429 || $this->status >= 500);
     }
 }

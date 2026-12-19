@@ -4,9 +4,20 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- `$client->jobs()` (`list`, `get`, `cancel`, `wait`): management jobs; `wait` throws `job_wait_timeout`.
+- `consentGet($subject)`: stored consent of the person the subject belongs to.
+- `getTombstone` and `liftTombstone($subject, $reason)`.
+- `BivrothaException::$retryAfter` (seconds): a 429 `erase_rate_limited` is thrown at once, not retried.
+
 ### Changed
 
 - Warns once when the `apiKey` does not start with `bvk_` (`expected a bvk_ secret key`). The key is never printed.
+
+### Fixed
+
+- A subject with only an `accountId` is sent as `{accountId}`; no event id stands in for an anonymous id.
 
 ## [0.4.1] - 2026-12-19
 
