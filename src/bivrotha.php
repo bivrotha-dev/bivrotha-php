@@ -8,5 +8,6 @@ require_once __DIR__ . '/Aspects.php';
 require_once __DIR__ . '/Jobs.php';
 require_once __DIR__ . '/Flags.php';
 require_once __DIR__ . '/Routes.php';
+require_once __DIR__ . '/Receipts.php';
 require_once __DIR__ . '/Sse.php';
 require_once __DIR__ . '/Client.php';

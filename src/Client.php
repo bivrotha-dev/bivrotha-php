@@ -37,6 +37,10 @@ class Client
     /** @var array<string,true> */
     private array $exposed = [];
     private ?string $outbox;
+    /** The incoming request's traceparent (setTraceparent), attached to every event that has none of its own. */
+    private ?string $traceparent = null;
+    /** Seconds a waiting write may take beyond the client timeout. */
+    private float $extraTimeout = 0.0;
 
     public const DEFAULT_EDGE_URL = 'https://edge.bivrotha.com';
 
@@ -110,33 +114,163 @@ class Client
      * Returns false (nothing on the wire) when the purpose is not consented.
      * The idempotency key is generated once and reused across retries.
      */
-    public function track(string $event, array $props = [], array $subject = [], string $purpose = self::DEFAULT_PURPOSE): bool
+    public function track(string $event, array $props = [], array $subject = [], string $purpose = self::DEFAULT_PURPOSE, ?string $traceparent = null): bool
     {
         if (!$this->allowed($purpose)) {
             return false;
         }
         $id = self::uuid7();
-        $this->deliver(Routes::EVENTS, $this->envelope($id, $event, $props, $subject, $purpose), $id);
+        $this->deliver(Routes::EVENTS, $this->envelope($id, $event, $props, $subject, $purpose, [], $traceparent), $id);
         return true;
     }
 
     /**
-     * Each item: ['event' => ..., 'props' => ?, 'subject' => ?, 'purpose' => ?]. Sends only consented events.
+     * Sends the event now and waits for the engine to settle it (POST /v1/events?wait=processed, EV-19): the
+     * Receipts say `fate()` (processed, queued when the time ran out, ...), `reached`, `waitedMs` and `skipped`
+     * ('busy'). $timeoutMs is 100 to 10000 (null = the edge's default); the HTTP timeout grows by it. null without consent.
+     */
+    public function waitProcessed(string $event, array $props = [], array $subject = [], string $purpose = self::DEFAULT_PURPOSE,
+                                  ?int $timeoutMs = null, ?string $traceparent = null): ?Receipts
+    {
+        if (!$this->allowed($purpose)) {
+            return null;
+        }
+        $id = self::uuid7();
+        $q = 'wait=processed' . ($timeoutMs ? '&timeoutMs=' . $timeoutMs : '');
+        $this->extraTimeout = ($timeoutMs ?? 2000) / 1000;
+        try {
+            $r = $this->send('POST', Routes::EVENTS . '?' . $q, $this->envelope($id, $event, $props, $subject, $purpose, [], $traceparent), $id);
+        } finally {
+            $this->extraTimeout = 0.0;
+        }
+        return new Receipts($r ?? []);
+    }
+
+    /**
+     * W3C trace context of the request being served (DX-107), e.g. $_SERVER['HTTP_TRACEPARENT']: attached to
+     * every event tracked afterwards that has no traceparent of its own. An invalid value clears it.
+     */
+    public function setTraceparent(?string $traceparent): void
+    {
+        $this->traceparent = self::validTraceparent($traceparent);
+    }
+
+    /** The traceparent when it is valid W3C trace context (lowercase hex, version not ff, ids not all zero), else null. */
+    public static function validTraceparent(mixed $v): ?string
+    {
+        if (!is_string($v) || !preg_match('/^(?!ff-)[0-9a-f]{2}-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/D', $v, $m)
+            || trim($m[1], '0') === '' || trim($m[2], '0') === '') {
+            return null;
+        }
+        return $v;
+    }
+
+    /**
+     * Deterministic event id (EV-18): a UUIDv5 whose namespace is UUIDv5(DNS namespace, $namespace) and whose
+     * name is $parts joined with U+001F (UTF-8). The same facts give the same id in every SDK, so a fact
+     * reported twice is one event. Parts must not contain U+001F.
+     */
+    public static function eventIdFrom(string $namespace, string ...$parts): string
+    {
+        if ($namespace === '') {
+            throw new \InvalidArgumentException('eventIdFrom: namespace must be a non-empty string');
+        }
+        $uuid5 = static function (string $ns, string $name): string {
+            $b = substr(sha1($ns . $name, true), 0, 16);
+            $b[6] = chr(ord($b[6]) & 0x0f | 0x50);
+            $b[8] = chr(ord($b[8]) & 0x3f | 0x80);
+            return $b;
+        };
+        $h = bin2hex($uuid5($uuid5((string) hex2bin('6ba7b8109dad11d180b400c04fd430c8'), $namespace), implode("\x1f", $parts)));
+        return substr($h, 0, 8) . '-' . substr($h, 8, 4) . '-' . substr($h, 12, 4) . '-' . substr($h, 16, 4) . '-' . substr($h, 20);
+    }
+
+    /**
+     * Each item: ['event' => ..., 'props' => ?, 'subject' => ?, 'purpose' => ?, 'traceparent' => ?]. Sends only
+     * consented events. $defaults are the fields the events share (context, consentRef, sentAt, provenance, subject,
+     * purposes, test), sent once as the body's `defaults`; the edge applies them to each event that lacks them (EV-20).
+     * $atomic: all or nothing (?atomic=1), one rejected event fails the call with a 400.
      * @return int how many were sent
      */
-    public function batch(array $events): int
+    public function batch(array $events, ?array $defaults = null, bool $atomic = false): int
+    {
+        return $this->batchReceipts($events, $defaults, $atomic)[0];
+    }
+
+    /**
+     * Like batch(), and the edge's answer too: [count, ?Receipts] (`replayed`, `payloadMismatches`, the duplicate
+     * receipts). Receipts is null when nothing was sent, or when the offline outbox kept the request.
+     * @return array{0:int,1:?Receipts}
+     */
+    public function batchReceipts(array $events, ?array $defaults = null, bool $atomic = false): array
     {
         $items = [];
         foreach ($events as $e) {
             $purpose = ($e['purpose'] ?? '') ?: self::DEFAULT_PURPOSE;
             if ($this->allowed($purpose)) {
-                $items[] = $this->envelope(self::uuid7(), $e['event'], $e['props'] ?? [], $e['subject'] ?? [], $purpose);
+                $items[] = $this->envelope(self::uuid7(), $e['event'], $e['props'] ?? [], $e['subject'] ?? [], $purpose, [], $e['traceparent'] ?? null);
             }
         }
+        $r = null;
         if ($items) {
-            $this->deliver(Routes::BATCH, ['events' => $items], self::uuid7());
+            $body = ['events' => $items] + ($defaults ? ['defaults' => $defaults] : []);
+            $r = $this->deliver(Routes::BATCH . ($atomic ? '?atomic=1' : ''), $body, self::uuid7());
         }
-        return count($items);
+        return [count($items), $r === null ? null : new Receipts($r)];
+    }
+
+    /**
+     * Bulk-loads history (POST /v1/import, 1000 events per request, ids derived from what each row says so a re-run
+     * is all duplicates). Each item: ['event', 'occurredAt' (string or DateTimeInterface), 'props'?, 'subject'?,
+     * 'purpose'?, 'eventId'?]. $effects: what the rows may trigger ('profile_only' by default, 'all' = like live).
+     * Receipts add the chunks up; `notSent` counts rows dropped for lack of consent; `replayed` is true when every chunk was.
+     */
+    public function importEvents(array $events, ?string $effects = null, ?array $defaults = null, bool $atomic = false): Receipts
+    {
+        $items = array_values(array_filter($events, fn ($e) => $this->allowed(($e['purpose'] ?? '') ?: self::DEFAULT_PURPOSE)));
+        $tot = ['replayed' => false, 'events' => []];
+        $replayed = 0;
+        $chunks = array_chunk($items, 1000);
+        $q = self::query(['atomic' => $atomic ? '1' : null, 'effects' => $effects]);
+        foreach ($chunks as $chunk) {
+            $rows = [];
+            foreach ($chunk as $e) {
+                $at = $e['occurredAt'];
+                $atText = $at instanceof \DateTimeInterface ? $at->format('Y-m-d\TH:i:s.v\Z') : (string) $at;
+                $id = $e['eventId'] ?? self::eventIdFrom('bivrotha.import', $e['event'], $atText,
+                    self::canonicalJson($e['subject'] ?? new \stdClass), self::canonicalJson($e['props'] ?? new \stdClass));
+                $iso = (new \DateTimeImmutable($atText))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
+                $rows[] = $this->envelope($id, $e['event'], $e['props'] ?? [], $e['subject'] ?? [], ($e['purpose'] ?? '') ?: self::DEFAULT_PURPOSE, [], $e['traceparent'] ?? null, $iso);
+            }
+            $r = $this->send('POST', Routes::BULK_IMPORT . ($q === '' ? '' : '?' . $q), ['events' => $rows] + ($defaults ? ['defaults' => $defaults] : []), self::uuid7()) ?? [];
+            foreach (['accepted', 'quarantined', 'duplicate', 'test', 'rejected', 'valid', 'anonymous', 'sampled', 'overBudget', 'payloadMismatches'] as $k) {
+                $tot[$k] = ($tot[$k] ?? 0) + (int) ($r[$k] ?? 0);
+            }
+            $tot['events'] = array_merge($tot['events'], $r['events'] ?? []);
+            $replayed += ($r['replayed'] ?? false) ? 1 : 0;
+        }
+        $tot['replayed'] = $chunks && $replayed === count($chunks);
+        return new Receipts($tot, count($events) - count($items));
+    }
+
+    /** JSON with object keys sorted at every level: equal values give equal text (the import id rule). */
+    private static function canonicalJson(mixed $v): string
+    {
+        if (is_object($v)) {
+            $v = (array) $v;
+        }
+        if (is_array($v)) {
+            if (array_is_list($v) && $v !== []) {
+                return '[' . implode(',', array_map([self::class, 'canonicalJson'], $v)) . ']';
+            }
+            ksort($v);
+            $o = [];
+            foreach ($v as $k => $x) {
+                $o[] = json_encode((string) $k, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . ':' . self::canonicalJson($x);
+            }
+            return '{' . implode(',', $o) . '}';
+        }
+        return json_encode($v, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /** Sends the normalised raw contact over TLS; the edge tokenises it. */
@@ -393,13 +527,47 @@ class Client
     public function alias(
         string $anonymousId,
         string $accountId,
-        string $purpose = self::DEFAULT_PURPOSE
+        string $purpose = 'personalization'
     ): ?array {
         if (!$this->allowed($purpose)) {
             return null;
         }
         $body = ['anonymousId' => $anonymousId, 'accountId' => $accountId];
         return $this->send('POST', Routes::ALIAS, $body);
+    }
+
+    /**
+     * Joins many anonymous ids to accounts (POST /v1/alias/batch), 1000 pairs per request: longer lists are sent in
+     * chunks and the answers joined, `index` counting over the whole list. Each pair is ['anonymousId', 'accountId',
+     * 'observedAt'? (string or DateTimeInterface)] and is answered on its own, so one conflict never fails the others.
+     * With $dryRun nothing changes and each row says what would happen. Returns ['results', 'counts', 'dryRun'];
+     * null without personalization consent (nothing sent), like alias().
+     */
+    public function aliasBatch(array $pairs, bool $dryRun = false, string $purpose = 'personalization'): ?array
+    {
+        if (!$this->allowed($purpose)) {
+            return null;
+        }
+        $out = ['results' => [], 'counts' => array_fill_keys(['merged', 'linked', 'noop', 'denied', 'conflict', 'frozen', 'invalid'], 0), 'dryRun' => $dryRun];
+        foreach (array_chunk(array_values($pairs), 1000) as $i => $chunk) {
+            $rows = array_map(static function ($p) {
+                $row = ['anonymousId' => $p['anonymousId'], 'accountId' => $p['accountId']];
+                if (isset($p['observedAt'])) {
+                    $at = $p['observedAt'];
+                    $row['observedAt'] = $at instanceof \DateTimeInterface ? $at->format('Y-m-d\TH:i:s.v\Z') : (string) $at;
+                }
+                return $row;
+            }, $chunk);
+            $r = $this->send('POST', Routes::ALIAS_BATCH, ['pairs' => $rows] + ($dryRun ? ['dryRun' => true] : [])) ?? [];
+            foreach ($r['results'] ?? [] as $x) {
+                $x['index'] = (int) ($x['index'] ?? 0) + $i * 1000;
+                $out['results'][] = $x;
+            }
+            foreach ($out['counts'] as $k => $n) {
+                $out['counts'][$k] = $n + (int) ($r['counts'][$k] ?? 0);
+            }
+        }
+        return $out;
     }
 
     /** Did it arrive: ['event' => ['id', 'status', 'reason', ...]]. */
@@ -767,19 +935,20 @@ class Client
      * POST with retries; with an offline dir a transient failure is kept on disk (with its
      * idempotency key, so a replay never double-counts) instead of thrown.
      */
-    private function deliver(string $path, array $body, string $idem): void
+    private function deliver(string $path, array $body, string $idem): ?array
     {
         try {
-            $this->send('POST', $path, $body, $idem);
+            $res = $this->send('POST', $path, $body, $idem);
         } catch (\RuntimeException $e) {
             if ($this->outbox === null || ($e instanceof BivrothaException && !$e->retryable())) {
                 throw $e;
             }
             $line = json_encode(['path' => $path, 'body' => $body, 'idem' => $idem], JSON_UNESCAPED_SLASHES);
             file_put_contents($this->outbox, $line . "\n", FILE_APPEND | LOCK_EX);
-            return;
+            return null;
         }
         $this->flushOffline();
+        return $res;
     }
 
     private function allowed(string $purpose): bool
@@ -788,7 +957,7 @@ class Client
     }
 
     /** Proto-JSON event.v1.Envelope. The anonymous id is sent only when there is one: with accountId alone the edge stores the event under the account. */
-    private function envelope(string $id, string $name, array $props, array $subject, string $purpose, array $ids = []): array
+    private function envelope(string $id, string $name, array $props, array $subject, string $purpose, array $ids = [], ?string $traceparent = null, ?string $occurredAt = null): array
     {
         $purpose = $purpose === '' ? self::DEFAULT_PURPOSE : $purpose;
         $acct = (string) ($subject['accountId'] ?? '');
@@ -802,13 +971,15 @@ class Client
         if ($ids) {
             $wire['identifiers'] = $ids;
         }
+        // a valid traceparent per event, else the request's; an invalid one is never sent (DX-107)
+        $trace = self::validTraceparent($traceparent) ?? $this->traceparent;
         return [
             'eventId' => $id, 'eventName' => $name, 'schemaVersion' => 1,
-            'occurredAt' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.v\Z'),
+            'occurredAt' => $occurredAt ?? (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.v\Z'),
             'subject' => $wire ?: new \stdClass, 'purposes' => [self::PURPOSES[$purpose] ?? $purpose],
             'attributes' => (object) $props, // {} not [] when empty
             'provenance' => ['sdk' => 'bivrotha-php', 'sdkVersion' => self::VERSION],
-        ];
+        ] + ($trace !== null ? ['traceparent' => $trace] : []);
     }
 
     private function send(string $method, string $path, ?array $body = null, ?string $idem = null): ?array
@@ -853,7 +1024,7 @@ class Client
         }
         $ctx = stream_context_create(['http' => [
             'method' => $method, 'header' => $lines, 'content' => $payload ?? '',
-            'timeout' => $this->timeout, 'ignore_errors' => true, 'follow_location' => 0, 'protocol_version' => 1.1,
+            'timeout' => $this->timeout + $this->extraTimeout, 'ignore_errors' => true, 'follow_location' => 0, 'protocol_version' => 1.1,
         ]]);
         $fp = @fopen($url, 'rb', false, $ctx);
         if ($fp === false) {
