@@ -91,6 +91,10 @@ class Client
         if (($this->apiKey ?? '') === '' && $noCreds) {
             throw new \InvalidArgumentException('apiKey or clientId+clientSecret required');
         }
+        // Credential kind by prefix (DX-11): a server SDK takes a bvk_ secret key. Never prints the key.
+        if (($this->apiKey ?? '') !== '' && !str_starts_with($this->apiKey, 'bvk_')) {
+            trigger_error('bivrotha: apiKey: expected a bvk_ secret key', E_USER_WARNING);
+        }
         $this->baseUrl = rtrim($baseUrl, '/');
         $this->maxRetries = max(0, $maxRetries);
         $this->sleep = $sleep ?? static fn (float $s) => usleep((int) ($s * 1e6));
