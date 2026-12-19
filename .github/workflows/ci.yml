@@ -1,0 +1,31 @@
+name: ci
+on:
+  push: { branches: [main], tags: ["v*"] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy: { matrix: { php: ["8.1", "8.4"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: "${{ matrix.php }}", coverage: none }
+      - run: composer install --no-progress && vendor/bin/phpunit tests
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions: { contents: write, id-token: write, attestations: write }
+    steps:
+      - uses: actions/checkout@v4
+      - name: tag matches Client::VERSION
+        run: grep -q "VERSION = '${GITHUB_REF_NAME#v}'" src/Client.php
+      - name: CHANGELOG has an entry for the tag
+        run: grep -Eq "^## \[?${GITHUB_REF_NAME#v}\]?( |$)" CHANGELOG.md
+      - run: git archive --format=zip --prefix="bivrotha-php-$GITHUB_REF_NAME/" -o "bivrotha-php-$GITHUB_REF_NAME.zip" HEAD
+      - uses: actions/attest-build-provenance@v2
+        with: { subject-path: "*.zip" }
+      - run: gh release create "$GITHUB_REF_NAME" *.zip --generate-notes
+        env: { GH_TOKEN: "${{ github.token }}" }
+      # No publish step: Packagist picks up new v* tags itself (via its GitHub webhook).
