@@ -169,6 +169,33 @@ class Client
     }
 
     /**
+     * Stored consent of the person the subject belongs to (all linked ids): ['subject', 'ids', 'found',
+     * 'purposes', 'denied', 'answers', 'receipts'].
+     */
+    public function consentGet(string $subject): ?array
+    {
+        return $this->send('GET', self::subjectPath(Routes::CONSENT, $subject));
+    }
+
+    /** GET /consent/tombstones: the erase tombstone of a subject (active or lifted). */
+    public function getTombstone(string $subject): ?array
+    {
+        return $this->send('GET', $this->mgmt('/consent/tombstones', ['subject' => $subject]));
+    }
+
+    /** DELETE /consent/tombstones: lifts the tombstone; the reason is kept in the audit log. */
+    public function liftTombstone(string $subject, string $reason): ?array
+    {
+        return $this->send('DELETE', $this->mgmt('/consent/tombstones', ['subject' => $subject]), ['reason' => $reason]);
+    }
+
+    /** Management jobs: list, get, cancel, wait. */
+    public function jobs(): Jobs
+    {
+        return new Jobs(fn (string $m, string $p, array $q, ?array $b) => $this->send($m, $this->mgmt($p, $q), $b), $this->sleep);
+    }
+
+    /**
      * Replays the offline outbox in order; stops at the first transient failure. A permanent 4xx
      * drops that entry. Returns how many entries are still waiting.
      */
@@ -756,12 +783,15 @@ class Client
         return isset($this->consent[$purpose === '' ? self::DEFAULT_PURPOSE : $purpose]);
     }
 
-    /** Proto-JSON event.v1.Envelope. The scoped id falls back to anonymous/account id, then the event id. */
+    /** Proto-JSON event.v1.Envelope. The anonymous id is sent only when there is one: with accountId alone the edge stores the event under the account. */
     private function envelope(string $id, string $name, array $props, array $subject, string $purpose, array $ids = []): array
     {
         $purpose = $purpose === '' ? self::DEFAULT_PURPOSE : $purpose;
         $acct = (string) ($subject['accountId'] ?? '');
-        $wire = ['propertyIdScoped' => ((string) ($subject['anonymousId'] ?? '')) ?: ($acct ?: $id)];
+        $wire = [];
+        if (((string) ($subject['anonymousId'] ?? '')) !== '') {
+            $wire['propertyIdScoped'] = (string) $subject['anonymousId'];
+        }
         if ($acct !== '') {
             $wire['accountId'] = $acct;
         }
@@ -771,7 +801,7 @@ class Client
         return [
             'eventId' => $id, 'eventName' => $name, 'schemaVersion' => 1,
             'occurredAt' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.v\Z'),
-            'subject' => $wire, 'purposes' => [self::PURPOSES[$purpose] ?? $purpose],
+            'subject' => $wire ?: new \stdClass, 'purposes' => [self::PURPOSES[$purpose] ?? $purpose],
             'attributes' => (object) $props, // {} not [] when empty
             'provenance' => ['sdk' => 'bivrotha-php', 'sdkVersion' => self::VERSION],
         ];
@@ -790,21 +820,26 @@ class Client
             if ($idem !== null) {
                 $h['idempotency-key'] = $idem;
             }
-            [$status, $raw] = $this->http($method, preg_match('#^https?://#', $path) ? $path : $this->baseUrl . $path, $payload, $h);
+            $res = $this->http($method, preg_match('#^https?://#', $path) ? $path : $this->baseUrl . $path, $payload, $h);
+            [$status, $raw] = $res;
             if ($status === 0) { // transport error
                 if ($last) {
                     throw new \RuntimeException("bivrotha: {$method} {$path}: {$raw}");
                 }
             } elseif ($status < 300) {
                 return $raw === '' || $status === 204 ? null : json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-            } elseif (!($status === 429 || $status >= 500) || $last) {
-                throw BivrothaException::fromResponse($status, $raw);
+            } else {
+                $err = BivrothaException::fromResponse($status, $raw, $res[3] ?? null);
+                if (!($status === 429 || $status >= 500) || !$err->retryable() || $last) {
+                    throw $err;
+                }
             }
-            ($this->sleep)(mt_rand() / mt_getrandmax() * min(5.0, 0.1 * 2 ** $attempt));
+            ($this->sleep)(max((float) ($err->retryAfter ?? 0), mt_rand() / mt_getrandmax() * min(5.0, 0.1 * 2 ** $attempt)));
+            $err = null;
         }
     }
 
-    /** @return array{int,string,string} status (0 on transport error), body and ETag */
+    /** @return array{int,string,string,?string} status (0 on transport error), body, ETag and Retry-After */
     protected function http(string $method, string $url, ?string $payload, array $headers): array
     {
         $lines = ['connection: close'];
@@ -826,11 +861,14 @@ class Client
             return [0, 'malformed response', ''];
         }
         $etag = '';
+        $retryAfter = null;
         foreach ($resHeaders as $line) {
             if (stripos((string) $line, 'etag:') === 0) {
                 $etag = trim(substr((string) $line, 5));
+            } elseif (stripos((string) $line, 'retry-after:') === 0) {
+                $retryAfter = trim(substr((string) $line, 12));
             }
         }
-        return [(int) $m[1], $raw, $etag];
+        return [(int) $m[1], $raw, $etag, $retryAfter];
     }
 }

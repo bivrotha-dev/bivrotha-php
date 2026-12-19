@@ -15,6 +15,8 @@ class BivrothaException extends \RuntimeException
     public readonly array $fields;
     public readonly ?string $requestId;
     public readonly ?string $docs;
+    /** Seconds from the Retry-After header of a 429 (null when absent). */
+    public ?int $retryAfter = null;
 
     public function __construct(public readonly int $status, public readonly string $body, ?string $code = null)
     {
@@ -32,9 +34,12 @@ class BivrothaException extends \RuntimeException
     }
 
     /** The one place an HTTP failure becomes an exception; 403 keeps its code (server_only, forbidden). */
-    public static function fromResponse(int $status, string $body): self
+    public static function fromResponse(int $status, string $body, ?string $retryAfter = null): self
     {
         $e = new self($status, $body);
+        if ($retryAfter !== null && ctype_digit(trim($retryAfter))) {
+            $e->retryAfter = (int) trim($retryAfter);
+        }
         if ($e->errorCode === 'plan_upgrade_required') {
             return new PlanUpgradeRequired($status, $body);
         }
@@ -46,6 +51,9 @@ class BivrothaException extends \RuntimeException
 
     public function retryable(): bool
     {
+        if ($this->errorCode === 'erase_rate_limited') { // the hourly erase budget does not refill by retrying
+            return false;
+        }
         return $this->status === 408 || $this->status === 429 || $this->status >= 500;
     }
 }

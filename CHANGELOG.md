@@ -2,6 +2,19 @@
 
 All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/) (see STABILITY.md).
 
+## [Unreleased]
+
+### Added
+
+- `$client->jobs()` (`list`, `get`, `cancel`, `wait`): management jobs; `wait` throws `job_wait_timeout`.
+- `consentGet($subject)`: stored consent of the person the subject belongs to.
+- `getTombstone` and `liftTombstone($subject, $reason)`.
+- `BivrothaException::$retryAfter` (seconds): a 429 `erase_rate_limited` is thrown at once, not retried.
+
+### Fixed
+
+- A subject with only an `accountId` is sent as `{accountId}`; no event id stands in for an anonymous id.
+
 ## [0.4.1] - 2026-12-19
 
 ### Added

@@ -28,7 +28,7 @@ $features = $bv->features('u_1', ['intent'], 'personalization');
 ```
 
 Failures throw `Bivrotha\BivrothaException` with `->status`, `->errorCode`, `->fields`, `->requestId`, `->docs` and
-`->retryable()`.
+`->retryAfter` (seconds, from Retry-After; a 429 `erase_rate_limited` is thrown at once) and `->retryable()`.
 
 Errors follow the API shape `{error, message, fields:[{path, rule}], requestId, docs}`; 429 and 5xx are
 retried (3 times, jittered backoff, same idempotency key) before the error is raised.
@@ -46,6 +46,7 @@ retried (3 times, jittered backoff, same idempotency key) before the error is ra
 | `recommend($slot, $catalog, $subject, $limit, $purpose, $extra)`                                   | `POST /v1/recommend`                  | The one recommend body; `$extra` carries `strategy`, `itemId`, `candidateIds`, `filters`, `rules`, ...                                             |
 | `flag($key, $subject, $segments, $traits, $fallback)`, `flagValue`, `flagDecision`, `refreshFlags` | `GET /v1/flags`                       | Local evaluation (ruleset v2), re-read every `flagsTtl` (30 s) with the ETag; needs the `personalization` purpose                                  |
 | `revoke($subject, $purposes, $erase)`                                                              | `POST /v1/consent/revoke`             | Withdraws purposes (all when `null`); `$erase` also deletes raw events                                                                             |
+| `consentGet($subject)`                                                                             | `GET /v1/consent/{subject}`           | Stored consent of the person (all linked ids): `purposes`, `denied`, `answers`, `receipts`                                                         |
 | `flushOffline()`                                                                                   |                                       | With `offlineDir:`, sends that fail transiently wait in an outbox and replay in order                                                              |
 | `tokenUrl:`                                                                                        |                                       | Client-credentials endpoint, default `https://app.bivrotha.com/api/oauth/token`                                                                    |
 | `Client::normalizeContact`, `Client::uuid7`                                                        |                                       | Helpers                                                                                                                                            |
@@ -71,6 +72,7 @@ foreach ($client->paginate('/audiences', ['sort' => '-createdAt']) as $aud) {  /
 }
 $client->billing()['devLookups'];                                             // used, limit
 $client->installVocabulary('v1', merge: true);
+$client->jobs()->wait($jobId);                                                 // also list, get, cancel
 ```
 
 ## Compatibility and support

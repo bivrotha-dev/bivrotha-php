@@ -25,7 +25,7 @@ final class ScriptedClient extends Client
         $this->seen[] = ['method' => $method, 'host' => $u['host'], 'path' => $u['path'], 'query' => $q,
             'body' => $payload === null ? null : json_decode($payload, true)];
         $x = array_shift($this->exchanges);
-        return [$x['status'], $x['response'] === null ? '' : json_encode($x['response']), ''];
+        return [$x['status'], $x['response'] === null ? '' : json_encode($x['response']), '', $x['headers']['retry-after'] ?? null];
     }
 }
 
@@ -40,11 +40,24 @@ final class ManagementTest extends TestCase
         $this->assertSame(['orgId' => 'o1', 'eventId' => 'e1'], $cl->seen[0]['query']);
     }
 
+    public function testJobsWaitTimesOutWithJobWaitTimeout(): void
+    {
+        $cl = new ScriptedClient(baseUrl: 'https://edge', apiKey: 'k', sleep: static fn (float $s) => usleep((int) ($s * 1e6)), tokenUrl: 'https://app/api/oauth/token');
+        $cl->exchanges = array_fill(0, 200, ['status' => 200, 'response' => ['id' => 'j1', 'status' => 'running']]);
+        try {
+            $cl->jobs()->wait('j1', timeoutMs: 5, intervalMs: 1);
+            self::fail('expected job_wait_timeout');
+        } catch (BivrothaException $e) {
+            self::assertSame([0, 'job_wait_timeout'], [$e->status, $e->errorCode]);
+        }
+    }
+
     public static function cases(): array
     {
         $file = file_exists(__DIR__ . '/../testdata/conformance.json') ? __DIR__ . '/../testdata/conformance.json' : __DIR__ . '/../../conformance.json';
         $out = [];
-        foreach (json_decode((string) file_get_contents($file), true)['management']['cases'] as $c) {
+        $doc = json_decode((string) file_get_contents($file), true);
+        foreach (array_merge($doc['management']['cases'], $doc['jobs']['cases']) as $c) {
             $out[$c['name']] = [$c];
         }
         return $out;
@@ -62,6 +75,12 @@ final class ManagementTest extends TestCase
             'aspects.clearOverride' => $a->clearOverride($call['key']),
             'paginate' => iterator_to_array($cl->paginate($call['path'], $call['query']), false),
             'billing' => $cl->billing(),
+            'tombstone.get' => $cl->getTombstone($call['subject']),
+            'tombstone.lift' => $cl->liftTombstone($call['subject'], $call['reason']),
+            'jobs.list' => $cl->jobs()->list(...$pick('kind', 'status', 'limit', 'cursor')),
+            'jobs.get' => $cl->jobs()->get($call['id']),
+            'jobs.cancel' => $cl->jobs()->cancel($call['id']),
+            'jobs.wait' => $cl->jobs()->wait($call['id'], intervalMs: $call['intervalMs'] ?? 2000),
             default => $cl->installVocabulary($call['version'] ?? 'v1', $call['merge'] ?? false),
         };
     }
@@ -89,7 +108,7 @@ final class ManagementTest extends TestCase
         foreach ($c['exchanges'] as $i => $x) {
             $r = $x['request'];
             self::assertSame([$r['method'], 'app', $r['path']], [$cl->seen[$i]['method'], $cl->seen[$i]['host'], $cl->seen[$i]['path']]);
-            self::assertEquals($r['query'], $cl->seen[$i]['query']);
+            self::assertEquals($r['query'] ?? [], $cl->seen[$i]['query']);
             if (array_key_exists('body', $r)) {
                 self::assertEquals($r['body'], $cl->seen[$i]['body']);
             }
