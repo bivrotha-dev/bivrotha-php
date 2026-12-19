@@ -42,11 +42,15 @@ final class Routes
     public const STATUS = '/v1/status';
     public const EVENT_FATES = '/v1/events/fates';
     public const RULES = '/v1/rules';
+    public const LIMITS = '/v1/limits';
     public const ALIAS_BATCH = '/v1/alias/batch';
+    public const PREDICTION_SCORES_LOOKUP = '/v1/predictions/scores/lookup';
     public const WHOAMI = '/v1/whoami';
     public const PROFILE_CONTACTS = '/v1/profiles/{subject}/contacts';
     public const PROFILE_CONTACT = '/v1/profiles/{subject}/contacts/{id}';
     public const CONSENT_CHANGE = '/v1/consent/changes/{changeId}';
+    public const HANDOFF_ISSUE = '/v1/handoff/issue';
+    public const HANDOFF_REDEEM = '/v1/handoff/redeem';
 }
 
 /** Regional edge base URLs, by `region` option value. */
