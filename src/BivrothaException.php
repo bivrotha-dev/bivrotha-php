@@ -6,7 +6,7 @@ namespace Bivrotha;
 
 /**
  * Thrown for non-retryable (or exhausted) HTTP failures. $code, $fields, $requestId and $docs come
- * from the API error shape {error, message, fields:[{path, rule}], requestId, docs}.
+ * from the API error shape {error, message, fields:[{path, rule}], requestId, docs, retryable, retryAfter}.
  */
 class BivrothaException extends \RuntimeException
 {
@@ -15,6 +15,9 @@ class BivrothaException extends \RuntimeException
     public readonly array $fields;
     public readonly ?string $requestId;
     public readonly ?string $docs;
+    /** Seconds to wait before trying again, from the body's retryAfter; 0 when it names none. */
+    public readonly int $retryAfter;
+    private readonly ?bool $bodyRetryable;
 
     public function __construct(public readonly int $status, public readonly string $body, ?string $code = null)
     {
@@ -27,6 +30,8 @@ class BivrothaException extends \RuntimeException
         ));
         $this->requestId = isset($j['requestId']) ? (string) $j['requestId'] : null;
         $this->docs = isset($j['docs']) ? (string) $j['docs'] : null;
+        $this->bodyRetryable = is_bool($j['retryable'] ?? null) ? $j['retryable'] : null;
+        $this->retryAfter = is_numeric($j['retryAfter'] ?? null) && $j['retryAfter'] > 0 ? (int) ceil((float) $j['retryAfter']) : 0;
         $msg = (string) ($j['message'] ?? substr($body, 0, 500));
         parent::__construct("bivrotha: http {$status} {$this->errorCode}: " . ($msg !== '' ? $msg : $this->errorCode));
     }
@@ -44,8 +49,9 @@ class BivrothaException extends \RuntimeException
         return $e;
     }
 
+    /** The body's retryable when the server sent it, else true for 408, 429 and 5xx. */
     public function retryable(): bool
     {
-        return $this->status === 408 || $this->status === 429 || $this->status >= 500;
+        return $this->bodyRetryable ?? $this->status === 408 || $this->status === 429 || $this->status >= 500;
     }
 }
