@@ -44,6 +44,7 @@ final class Routes
     public const WHOAMI = '/v1/whoami';
     public const PROFILE_CONTACTS = '/v1/profiles/{subject}/contacts';
     public const PROFILE_CONTACT = '/v1/profiles/{subject}/contacts/{id}';
+    public const CONSENT_CHANGE = '/v1/consent/changes/{changeId}';
 }
 
 /** Regional edge base URLs, by `region` option value. */
