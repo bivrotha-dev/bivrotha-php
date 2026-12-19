@@ -32,6 +32,14 @@ final class ScriptedClient extends Client
 /** The management section of sdk/conformance.json. */
 final class ManagementTest extends TestCase
 {
+    public function testOrgIsSentFirst(): void
+    {
+        $cl = new ScriptedClient('http://edge.test', apiKey: 'k', tokenUrl: 'http://app.test/api/oauth/token', org: 'o1');
+        $cl->exchanges = [['status' => 200, 'response' => []]];
+        $cl->refunds('e1');
+        $this->assertSame(['orgId' => 'o1', 'eventId' => 'e1'], $cl->seen[0]['query']);
+    }
+
     public static function cases(): array
     {
         $file = file_exists(__DIR__ . '/../testdata/conformance.json') ? __DIR__ . '/../testdata/conformance.json' : __DIR__ . '/../../conformance.json';

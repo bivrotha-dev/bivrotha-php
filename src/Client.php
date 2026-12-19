@@ -12,7 +12,7 @@ namespace Bivrotha;
  */
 class Client
 {
-    public const VERSION = '0.4.0';
+    public const VERSION = '0.4.1';
     public const DEFAULT_PURPOSE = 'analytics';
     /** Client credentials are exchanged at the management app, not the edge (C7). */
     public const DEFAULT_TOKEN_URL = 'https://app.bivrotha.com/api/oauth/token';
@@ -76,6 +76,7 @@ class Client
         private float $flagsTtl = 30.0,
         private ?string $environment = null,
         ?string $offlineDir = null,
+        private ?string $org = null, // sent as ?orgId on management calls; default BIVROTHA_ORG
     ) {
         // Offline outbox: sends that fail transiently are kept on disk and replayed in order.
         $this->outbox = $offlineDir === null ? null : rtrim($offlineDir, '/') . '/bivrotha-outbox.jsonl';
@@ -85,6 +86,7 @@ class Client
             $this->apiKey = self::envDefault('API_KEY');
         }
         $this->propertyId ??= self::envDefault('PROPERTY_ID');
+        $this->org ??= self::envDefault('ORG');
         $noCreds = ($clientId ?? '') === '' || ($clientSecret ?? '') === '';
         if (($this->apiKey ?? '') === '' && $noCreds) {
             throw new \InvalidArgumentException('apiKey or clientId+clientSecret required');
@@ -462,7 +464,7 @@ class Client
     private function mgmt(string $path, array $q = []): string
     {
         $url = rtrim(explode('/api/oauth/token', $this->tokenUrl, 2)[0], '/') . '/api/v1' . $path;
-        $qs = http_build_query(array_filter($q, static fn ($v) => $v !== null && $v !== ''));
+        $qs = http_build_query(array_filter(['orgId' => $this->org] + $q, static fn ($v) => $v !== null && $v !== ''));
         return $qs === '' ? $url : $url . '?' . $qs;
     }
 
@@ -548,7 +550,7 @@ class Client
         $url = $this->mgmt('/catalogs/items');
         $rid = null;
         if ($mode === 'replace' && count($items) > 1000) {
-            $rid = $this->send('POST', $url . '/replace', ['catalog' => $catalog], self::uuid7())['replaceId'];
+            $rid = $this->send('POST', $this->mgmt('/catalogs/items/replace'), ['catalog' => $catalog], self::uuid7())['replaceId'];
         }
         $upserted = 0;
         $deleted = null;
@@ -563,12 +565,12 @@ class Client
                 $deleted = $r['deleted'] ?? $deleted;
             }
             if ($rid !== null) {
-                $deleted = $this->send('POST', $url . '/replace/commit', ['catalog' => $catalog, 'replaceId' => $rid], self::uuid7())['deleted'];
+                $deleted = $this->send('POST', $this->mgmt('/catalogs/items/replace/commit'), ['catalog' => $catalog, 'replaceId' => $rid], self::uuid7())['deleted'];
             }
         } catch (\Throwable $e) {
             if ($rid !== null) {
                 try {
-                    $this->send('DELETE', $url . '/replace?' . http_build_query(['replaceId' => $rid]));
+                    $this->send('DELETE', $this->mgmt('/catalogs/items/replace', ['replaceId' => $rid]));
                 } catch (\Throwable) {
                 }
             }
