@@ -37,6 +37,8 @@ final class Routes
     public const SEGMENT_MEMBERSHIP = '/v1/segments/{segment}/membership/{subject}';
     public const CONSENT = '/v1/consent/{subject}';
     public const VISITOR_TOKENS_REVOKE = '/v1/visitor-tokens/revoke';
+    public const APP_CHALLENGE = '/v1/app-tokens/challenge';
+    public const APP_TOKENS = '/v1/app-tokens';
     public const STATUS = '/v1/status';
     public const EVENT_FATES = '/v1/events/fates';
     public const RULES = '/v1/rules';
