@@ -10,9 +10,9 @@ final class PlanUpgradeRequired extends BivrothaException
     public readonly ?string $requiredPlan;
     public readonly ?string $feature;
 
-    public function __construct(int $status, string $body)
+    public function __construct(int $status, string $body, ?int $headerRetryAfter = null)
     {
-        parent::__construct($status, $body);
+        parent::__construct($status, $body, null, $headerRetryAfter);
         $j = json_decode($body, true);
         $this->requiredPlan = isset($j['requiredPlan']) ? (string) $j['requiredPlan'] : null;
         $this->feature = isset($j['feature']) ? (string) $j['feature'] : null;

@@ -15,11 +15,11 @@ class BivrothaException extends \RuntimeException
     public readonly array $fields;
     public readonly ?string $requestId;
     public readonly ?string $docs;
-    /** Seconds to wait before trying again, from the body's retryAfter; 0 when it names none. */
+    /** Seconds to wait before trying again: the Retry-After header, else the body's retryAfter; 0 when neither. */
     public readonly int $retryAfter;
     private readonly ?bool $bodyRetryable;
 
-    public function __construct(public readonly int $status, public readonly string $body, ?string $code = null)
+    public function __construct(public readonly int $status, public readonly string $body, ?string $code = null, ?int $headerRetryAfter = null)
     {
         $j = json_decode($body, true);
         $j = is_array($j) ? $j : [];
@@ -31,20 +31,22 @@ class BivrothaException extends \RuntimeException
         $this->requestId = isset($j['requestId']) ? (string) $j['requestId'] : null;
         $this->docs = isset($j['docs']) ? (string) $j['docs'] : null;
         $this->bodyRetryable = is_bool($j['retryable'] ?? null) ? $j['retryable'] : null;
-        $this->retryAfter = is_numeric($j['retryAfter'] ?? null) && $j['retryAfter'] > 0 ? (int) ceil((float) $j['retryAfter']) : 0;
+        $fromBody = is_numeric($j['retryAfter'] ?? null) && $j['retryAfter'] > 0 ? (int) ceil((float) $j['retryAfter']) : 0;
+        $this->retryAfter = $headerRetryAfter !== null && $headerRetryAfter > 0 ? $headerRetryAfter : $fromBody; // the header beats the body
         $msg = (string) ($j['message'] ?? substr($body, 0, 500));
         parent::__construct("bivrotha: http {$status} {$this->errorCode}: " . ($msg !== '' ? $msg : $this->errorCode));
     }
 
     /** The one place an HTTP failure becomes an exception; 403 keeps its code (server_only, forbidden). */
-    public static function fromResponse(int $status, string $body): self
+    public static function fromResponse(int $status, string $body, ?string $retryAfter = null): self
     {
-        $e = new self($status, $body);
+        $header = $retryAfter !== null && ctype_digit(trim($retryAfter)) ? (int) trim($retryAfter) : null;
+        $e = new self($status, $body, null, $header);
         if ($e->errorCode === 'plan_upgrade_required') {
-            return new PlanUpgradeRequired($status, $body);
+            return new PlanUpgradeRequired($status, $body, $header);
         }
         if ($status === 400 && in_array('invalid_cursor', array_column($e->fields, 'rule'), true)) {
-            return new InvalidCursor($status, $body, 'invalid_cursor');
+            return new InvalidCursor($status, $body, 'invalid_cursor', $header);
         }
         return $e;
     }
@@ -52,6 +54,9 @@ class BivrothaException extends \RuntimeException
     /** The body's retryable when the server sent it, else true for 408, 429 and 5xx. */
     public function retryable(): bool
     {
-        return $this->bodyRetryable ?? $this->status === 408 || $this->status === 429 || $this->status >= 500;
+        if ($this->errorCode === 'erase_rate_limited') { // the hourly erase budget does not refill by retrying
+            return false;
+        }
+        return $this->bodyRetryable ?? ($this->status === 408 || $this->status === 429 || $this->status >= 500);
     }
 }

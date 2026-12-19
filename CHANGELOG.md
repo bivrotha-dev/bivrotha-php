@@ -4,9 +4,27 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- `$client->jobs()` (`list`, `get`, `cancel`, `wait`): management jobs; `wait` throws `job_wait_timeout`.
+- `consentGet($subject)`: stored consent of the person the subject belongs to.
+- `getTombstone` and `liftTombstone($subject, $reason)`.
+- `BivrothaException::$retryAfter` (seconds, `readonly`): the `Retry-After` header beats the body's `retryAfter`; a 429 `erase_rate_limited` is thrown at once, not retried.
+- `aliasBatch($pairs, $dryRun)` (`POST /v1/alias/batch`): 1000 pairs per request, per-pair status, `observedAt`, `dryRun`.
+- `Client::eventIdFrom($namespace, ...$parts)`: deterministic UUIDv5 event ids (EV-18).
+- `Receipts` (from `batchReceipts`, `importEvents`, `waitProcessed`): `replayed`, `payloadMismatches`, `duplicates()` (`duplicateOf`, `payloadMatches`, `firstReceivedAt`); `importEvents` (`POST /v1/import`).
+- `waitProcessed(...)`: `POST /v1/events?wait=processed` with a timeout, returns the event's fate.
+- `batch($events, $defaults, $atomic)`: `$defaults` are sent once as the body's `defaults`; `$atomic` adds `?atomic=1`.
+- W3C trace context (DX-107): `track(..., $traceparent)`, `setTraceparent()`, `Client::validTraceparent()`; an invalid value is never sent.
+
 ### Changed
 
+- `alias()` now defaults to the `personalization` purpose (was `analytics`) and sends nothing, returning `null`, without it.
 - Warns once when the `apiKey` does not start with `bvk_` (`expected a bvk_ secret key`). The key is never printed.
+
+### Fixed
+
+- A subject with only an `accountId` is sent as `{accountId}`; no event id stands in for an anonymous id.
 
 ## [0.4.1] - 2026-12-19
 
@@ -25,7 +43,6 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 - Typed errors extending `BivrothaException` (no longer `final`): `PlanUpgradeRequired` (402,
   `requiredPlan`, `feature`) and `InvalidCursor` (`errorCode === 'invalid_cursor'`), built by
   `BivrothaException::fromResponse`. A 403 keeps its code (`server_only`, `forbidden`), lookalike calls included.
-
 - Lookalikes: `lookalike(context, options)` (`POST /v1/lookalike`) and `lookalikeScore(seed)`
   (`POST /v1/lookalike/score`). Answers are aggregates over at least 50 neighbours; see
   docs/lookalikes.md. Scoring a known user (`accountId`/`userId`) needs a server secret key.
@@ -36,7 +53,6 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 
 - `new Client()` reads `BIVROTHA_EDGE_URL`, `BIVROTHA_API_KEY` and `BIVROTHA_PROPERTY_ID`
   when unset (`NET_*` still work); `Client::envDefault($name)`.
-
 - `profile` (include, keys, explain), `get/set/clearPreferences`, `alias` (merge result),
   `eventFate`, `recentEvents`, `changes` and `changeStream` (SSE, `names: legacy`).
 - `features` sends `keys=`; routes come from the generated `Routes` class.
