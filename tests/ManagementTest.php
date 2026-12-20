@@ -140,7 +140,10 @@ final class ManagementTest extends TestCase
     #[DataProvider('cases')]
     public function testConformance(array $c): void
     {
-        $cl = new ScriptedClient(baseUrl: 'https://edge', apiKey: 'k', sleep: static fn () => null, tokenUrl: 'https://app/api/oauth/token');
+        // OP-12: a case may build the client with the data-space environment, sent next to the org
+        $env = $c['call']['adminEnvironment'] ?? null;
+        $cl = new ScriptedClient(baseUrl: 'https://edge', apiKey: 'k', sleep: static fn () => null, tokenUrl: 'https://app/api/oauth/token',
+            environment: $env, org: $env === null ? null : $c['call']['orgId']);
         $cl->exchanges = $c['exchanges'];
         if (isset($c['error'])) {
             try {

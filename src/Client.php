@@ -676,7 +676,9 @@ class Client
     private function mgmt(string $path, array $q = []): string
     {
         $url = rtrim(explode('/api/oauth/token', $this->tokenUrl, 2)[0], '/') . '/api/v1' . $path;
-        $qs = http_build_query(array_filter(['orgId' => $q['orgId'] ?? $this->org] + $q, static fn ($v) => $v !== null && $v !== ''));
+        // `environment` selects the data space (prod is the default and is not sent); a per-call value wins.
+        $env = $this->environment === 'prod' ? null : $this->environment;
+        $qs = http_build_query(array_filter(['orgId' => $q['orgId'] ?? $this->org, 'environment' => $q['environment'] ?? $env] + $q, static fn ($v) => $v !== null && $v !== ''));
         return $qs === '' ? $url : $url . '?' . $qs;
     }
 

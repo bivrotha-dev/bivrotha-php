@@ -639,4 +639,184 @@ trait AdminGen
     {
         return $this->mgmtCall("POST", "/predictions", [], $model, ["body" => "whole"]);
     }
+
+    /** POST /region-moves; the decoded JSON. */
+    public function regionMovesPlan(array $params = []): mixed
+    {
+        return $this->mgmtCall("POST", "/region-moves", [], $params, ["body" => "rest", "defaults" => ["dryRun" => true]]);
+    }
+
+    /** POST /region-moves/{…}/cancel; the decoded JSON. */
+    public function regionMovesCancel(string $id, array $params = []): mixed
+    {
+        return $this->mgmtCall("POST", "/region-moves/{}/cancel", [$id], $params, ["body" => "rest", "query" => ["orgId"]]);
+    }
+
+    /** POST /sandbox/seed; the decoded JSON. */
+    public function sandboxSeed(array $params = []): mixed
+    {
+        return $this->mgmtCall("POST", "/sandbox/seed", [], $params, ["body" => "rest", "query" => ["orgId"]]);
+    }
+
+    /** DELETE /sandbox/seed; the decoded JSON. */
+    public function sandboxClear(array $params = []): mixed
+    {
+        return $this->mgmtCall("DELETE", "/sandbox/seed", [], $params, ["body" => "none"]);
+    }
+
+    /** GET /legal/network-agreement; the decoded JSON. */
+    public function legalNetworkAgreement(array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/legal/network-agreement", [], $params, ["body" => "none"]);
+    }
+
+    /** POST /legal/network-agreement; the decoded JSON. */
+    public function legalSignNetworkAgreement(array $params = []): mixed
+    {
+        return $this->mgmtCall("POST", "/legal/network-agreement", [], $params, ["body" => "rest"]);
+    }
+
+    /** POST /network/reports; the decoded JSON. */
+    public function networkReport(array $params = []): mixed
+    {
+        return $this->mgmtCall("POST", "/network/reports", [], $params, ["body" => "rest"]);
+    }
+
+    /** GET /network/reports; the decoded JSON. */
+    public function networkReports(array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/network/reports", [], $params, ["body" => "none"]);
+    }
+
+    /** PUT /audiences/{…}; the decoded JSON. */
+    public function audiencesUpdate(string $id, array $body): mixed
+    {
+        return $this->mgmtCall("PUT", "/audiences/{}", [$id], $body, ["body" => "whole"]);
+    }
+
+    /** POST /licenses/{…}/activate; the decoded JSON. */
+    public function marketActivate(string $licenseId, array $params = []): mixed
+    {
+        return $this->mgmtCall("POST", "/licenses/{}/activate", [$licenseId], $params, ["body" => "rest"]);
+    }
+
+    /** POST /licenses/{…}/exports; the decoded JSON. */
+    public function marketExportLicense(string $licenseId, array $params = []): mixed
+    {
+        return $this->mgmtCall("POST", "/licenses/{}/exports", [$licenseId], $params, ["body" => "rest"]);
+    }
+
+    /** GET /licenses/{…}/insight; the decoded JSON. */
+    public function marketInsight(string $licenseId, array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/licenses/{}/insight", [$licenseId], $params, ["body" => "none"]);
+    }
+
+    /** GET /licenses/{…}/deliveries; the decoded JSON. */
+    public function marketDeliveries(string $licenseId, array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/licenses/{}/deliveries", [$licenseId], $params, ["body" => "none"]);
+    }
+
+    /** GET /listings/{…}/licenses; the decoded JSON. */
+    public function marketListingLicenses(string $listingId, array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/listings/{}/licenses", [$listingId], $params, ["body" => "none"]);
+    }
+
+    /** GET /market/ledger; the decoded JSON. */
+    public function marketLedger(array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/market/ledger", [], $params, ["body" => "none"]);
+    }
+
+    /** GET /market/statements; the decoded JSON. */
+    public function marketStatements(array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/market/statements", [], $params, ["body" => "none"]);
+    }
+
+    /** GET /billing/profile; the decoded JSON. */
+    public function billingProfile(array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/billing/profile", [], $params, ["body" => "none"]);
+    }
+
+    /** PUT /billing/profile; the decoded JSON. */
+    public function billingSetProfile(array $params = []): mixed
+    {
+        return $this->mgmtCall("PUT", "/billing/profile", [], $params, ["body" => "rest"]);
+    }
+
+    /** GET /billing/portal; the decoded JSON. */
+    public function billingPortal(array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/billing/portal", [], $params, ["body" => "none"]);
+    }
+
+    /** POST /billing; the decoded JSON. */
+    public function billingChangePlan(array $params = []): mixed
+    {
+        return $this->mgmtCall("POST", "/billing", [], $params, ["body" => "rest"]);
+    }
+
+    /** POST /billing/estimate; the decoded JSON. */
+    public function billingEstimate(array $params = []): mixed
+    {
+        return $this->mgmtCall("POST", "/billing/estimate", [], $params, ["body" => "rest"]);
+    }
+
+    /** GET /billing/usage-export; the decoded JSON. */
+    public function billingUsageExport(array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/billing/usage-export", [], $params, ["body" => "none", "defaults" => ["format" => "json"]]);
+    }
+
+    /** GET /observability/alert-kinds; the decoded JSON. */
+    public function alertKindsList(array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/observability/alert-kinds", [], $params, ["body" => "none"]);
+    }
+
+    /** GET /orgs/{…}; the decoded JSON. */
+    public function orgsGet(string $orgId, array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/orgs/{}", [$orgId], $params, ["body" => "none"]);
+    }
+
+    /** PATCH /orgs/{…}; the decoded JSON. */
+    public function orgsUpdate(string $orgId, array $body): mixed
+    {
+        return $this->mgmtCall("PATCH", "/orgs/{}", [$orgId], $body, ["body" => "whole"]);
+    }
+
+    /** POST /properties/{…}/promote; the decoded JSON. */
+    public function propertiesPromote(string $id, array $params = []): mixed
+    {
+        return $this->mgmtCall("POST", "/properties/{}/promote", [$id], $params, ["body" => "rest", "query" => ["orgId"], "defaults" => ["dryRun" => true]]);
+    }
+
+    /** GET /interests/settings; the decoded JSON. */
+    public function interestsSettingsGet(array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/interests/settings", [], $params, ["body" => "none"]);
+    }
+
+    /** PUT /interests/settings; the decoded JSON. */
+    public function interestsSettingsSet(array $params = []): mixed
+    {
+        return $this->mgmtCall("PUT", "/interests/settings", [], $params, ["body" => "rest"]);
+    }
+
+    /** GET /aspects/coverage; the decoded JSON. */
+    public function aspectsCoverage(array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/aspects/coverage", [], $params, ["body" => "none"]);
+    }
+
+    /** POST /aspects/coverage/refresh; the decoded JSON. */
+    public function aspectsRefreshCoverage(array $params = []): mixed
+    {
+        return $this->mgmtCall("POST", "/aspects/coverage/refresh", [], $params, ["body" => "none"]);
+    }
 }

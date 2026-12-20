@@ -13,13 +13,13 @@ final class MgmtOps
 {
     public static function has(string $op): bool
     {
-        return in_array($op, ["dsr.exportLink", "dsr.bulk", "dsr.bulkStatus", "dsr.create", "dsr.jurisdictions", "dsr.decide", "dsr.extend", "rights.getPolicy", "rights.putPolicy", "rights.decide", "sensitiveTerms.get", "schemaSettings.put", "identity.contacts.list", "identity.contacts.remove", "audit.list", "audit.actions", "webhooks.replay", "operatorAccess.list", "operatorAccess.approve", "operatorAccess.deny", "operatorAccess.revoke", "limits.get", "limits.requestIncrease", "limits.increaseRequests", "properties.create", "aspects.sizeConversions", "taxonomy.propose", "taxonomy.proposals", "aspects.changes", "aspects.allChanges", "integration.verify", "connectors.backfill", "connectors.backfillStatus", "connectors.test", "connectors.stats", "profileChangeSettings.get", "profileChangeSettings.set", "mappings.suggestions", "taxonomy.proposal", "eventSensitiveTerms.get", "sensitivity.checkBatch", "catalogSensitivity.get", "support.report", "support.get", "requests.deprecated", "billing.sla", "billing.claimSla", "status.probes", "requests.list", "requests.stats", "logDrains.create", "logDrains.test", "logDrains.update", "logDrains.replay", "members.tokens", "members.revokeToken", "members.remove", "readiness.get", "properties.move", "moves.accept", "properties.regionMove", "orgs.regionMigrationReport", "properties.reset", "properties.seed", "properties.seedStatus", "properties.delete", "properties.purge", "properties.restore", "propertyGroups.create", "propertyGroups.update", "propertyGroups.properties", "interests.aliases.set", "interests.aliases.list", "interests.aliases.remove", "interests.aliases.apply", "interests.aliases.applyState", "interests.normalize", "profiles.export", "aspects.types", "aspects.setDomain", "aspects.clearDomain", "aspects.collisions", "aspects.usage", "aspects.scanUsage", "aspects.custom.put", "aspects.search", "aspects.suggest", "aspects.setMapping", "aspects.question", "aspects.proposals.create", "preferences.setBatch", "profile.stateRules.get", "profile.stateRules.set", "profile.stateRules.clear", "profiles.at", "profiles.lookupAt", "recommend.bulk.create", "recommend.bulk.get", "recommend.bulk.list", "recommend.bulk.cancel", "catalogs.complements.get", "catalogs.complements.put", "catalogs.complements.delete", "computedTraits.update", "predictions.create"], true);
+        return in_array($op, ["dsr.exportLink", "dsr.bulk", "dsr.bulkStatus", "dsr.create", "dsr.jurisdictions", "dsr.decide", "dsr.extend", "rights.getPolicy", "rights.putPolicy", "rights.decide", "sensitiveTerms.get", "schemaSettings.put", "identity.contacts.list", "identity.contacts.remove", "audit.list", "audit.actions", "webhooks.replay", "operatorAccess.list", "operatorAccess.approve", "operatorAccess.deny", "operatorAccess.revoke", "limits.get", "limits.requestIncrease", "limits.increaseRequests", "properties.create", "aspects.sizeConversions", "taxonomy.propose", "taxonomy.proposals", "aspects.changes", "aspects.allChanges", "integration.verify", "connectors.backfill", "connectors.backfillStatus", "connectors.test", "connectors.stats", "profileChangeSettings.get", "profileChangeSettings.set", "mappings.suggestions", "taxonomy.proposal", "eventSensitiveTerms.get", "sensitivity.checkBatch", "catalogSensitivity.get", "support.report", "support.get", "requests.deprecated", "billing.sla", "billing.claimSla", "status.probes", "requests.list", "requests.stats", "logDrains.create", "logDrains.test", "logDrains.update", "logDrains.replay", "members.tokens", "members.revokeToken", "members.remove", "readiness.get", "properties.move", "moves.accept", "properties.regionMove", "orgs.regionMigrationReport", "properties.reset", "properties.seed", "properties.seedStatus", "properties.delete", "properties.purge", "properties.restore", "propertyGroups.create", "propertyGroups.update", "propertyGroups.properties", "interests.aliases.set", "interests.aliases.list", "interests.aliases.remove", "interests.aliases.apply", "interests.aliases.applyState", "interests.normalize", "profiles.export", "aspects.types", "aspects.setDomain", "aspects.clearDomain", "aspects.collisions", "aspects.usage", "aspects.scanUsage", "aspects.custom.put", "aspects.search", "aspects.suggest", "aspects.setMapping", "aspects.question", "aspects.proposals.create", "preferences.setBatch", "profile.stateRules.get", "profile.stateRules.set", "profile.stateRules.clear", "profiles.at", "profiles.lookupAt", "recommend.bulk.create", "recommend.bulk.get", "recommend.bulk.list", "recommend.bulk.cancel", "catalogs.complements.get", "catalogs.complements.put", "catalogs.complements.delete", "computedTraits.update", "predictions.create", "regionMoves.plan", "regionMoves.cancel", "sandbox.seed", "sandbox.clear", "legal.networkAgreement", "legal.signNetworkAgreement", "network.report", "network.reports", "audiences.update", "market.activate", "market.exportLicense", "market.insight", "market.deliveries", "market.listingLicenses", "market.ledger", "market.statements", "billing.profile", "billing.setProfile", "billing.portal", "billing.changePlan", "billing.estimate", "billing.usageExport", "alertKinds.list", "orgs.get", "orgs.update", "properties.promote", "interests.settings.get", "interests.settings.set", "aspects.coverage", "aspects.refreshCoverage"], true);
     }
 
     public static function call(Client $cl, array $c): mixed
     {
         $rest = static function (string ...$skip) use ($c): array {
-            unset($c['op']);
+            unset($c['op'], $c['adminEnvironment']);
             return array_diff_key($c, array_flip($skip));
         };
         return match ($c['op']) {
@@ -128,6 +128,36 @@ final class MgmtOps
             "catalogs.complements.delete" => $cl->catalogsComplementsDelete($rest()),
             "computedTraits.update" => $cl->computedTraitsUpdate($rest()),
             "predictions.create" => $cl->predictionsCreate($c["model"]),
+            "regionMoves.plan" => $cl->regionMovesPlan($rest()),
+            "regionMoves.cancel" => $cl->regionMovesCancel($c["id"], $rest("id")),
+            "sandbox.seed" => $cl->sandboxSeed($rest()),
+            "sandbox.clear" => $cl->sandboxClear($rest()),
+            "legal.networkAgreement" => $cl->legalNetworkAgreement($rest()),
+            "legal.signNetworkAgreement" => $cl->legalSignNetworkAgreement($rest()),
+            "network.report" => $cl->networkReport($rest()),
+            "network.reports" => $cl->networkReports($rest()),
+            "audiences.update" => $cl->audiencesUpdate($c["id"], $c["body"]),
+            "market.activate" => $cl->marketActivate($c["licenseId"], $rest("licenseId")),
+            "market.exportLicense" => $cl->marketExportLicense($c["licenseId"], $rest("licenseId")),
+            "market.insight" => $cl->marketInsight($c["licenseId"], $rest("licenseId")),
+            "market.deliveries" => $cl->marketDeliveries($c["licenseId"], $rest("licenseId")),
+            "market.listingLicenses" => $cl->marketListingLicenses($c["listingId"], $rest("listingId")),
+            "market.ledger" => $cl->marketLedger($rest()),
+            "market.statements" => $cl->marketStatements($rest()),
+            "billing.profile" => $cl->billingProfile($rest()),
+            "billing.setProfile" => $cl->billingSetProfile($rest()),
+            "billing.portal" => $cl->billingPortal($rest()),
+            "billing.changePlan" => $cl->billingChangePlan($rest()),
+            "billing.estimate" => $cl->billingEstimate($rest()),
+            "billing.usageExport" => $cl->billingUsageExport($c["args"]),
+            "alertKinds.list" => $cl->alertKindsList($rest()),
+            "orgs.get" => $cl->orgsGet($c["orgId"], $rest("orgId")),
+            "orgs.update" => $cl->orgsUpdate($c["orgId"], $c["body"]),
+            "properties.promote" => $cl->propertiesPromote($c["id"], $rest("id")),
+            "interests.settings.get" => $cl->interestsSettingsGet($rest()),
+            "interests.settings.set" => $cl->interestsSettingsSet($rest()),
+            "aspects.coverage" => $cl->aspectsCoverage($rest()),
+            "aspects.refreshCoverage" => $cl->aspectsRefreshCoverage($rest()),
         };
     }
 }
