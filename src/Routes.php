@@ -49,6 +49,10 @@ final class Routes
     public const LIMITS = '/v1/limits';
     public const TRAITS_BATCH = '/v1/traits/batch';
     public const ALIAS_BATCH = '/v1/alias/batch';
+    public const EVENT_DELETE = '/v1/events/{id}';
+    public const EVENTS_DELETE_MANY = '/v1/events/delete';
+    public const REFUNDS = '/v1/refunds';
+    public const REFUND = '/v1/refunds/{id}';
     public const PREDICTION_SCORES_LOOKUP = '/v1/predictions/scores/lookup';
     public const EMBED_TOKENS = '/v1/embed-tokens';
     public const WHOAMI = '/v1/whoami';
