@@ -73,6 +73,30 @@ final class FlagsTest extends TestCase
         $this->assertSame('fb', $c->flag('missing', 'u1', fallback: 'fb'));
     }
 
+    public function testARaisedEpochSendsTheExposureAgainAndTheSameEpochDoesNot(): void
+    {
+        $c = new StubClient('https://e', apiKey: 's', propertyId: 'p');
+        $c->setConsent(['analytics', 'personalization']);
+        $posts = static fn () => count(array_filter($c->calls, static fn ($x) => $x[0] === 'POST'));
+        $serve = static function () use ($c): void {
+            $c->flag('checkout', 'acct-42');
+            $c->flag('checkout', 'acct-42');
+        };
+        $c->doc = ['environment' => 'prod', 'flags' => self::vectors()['flags']];
+        $serve();
+        $this->assertSame(1, $posts());
+        $c->doc = ['environment' => 'prod', 'flags' => array_map(
+            static fn ($f) => $f + ['epoch' => 1],
+            self::vectors()['flags'],
+        )];
+        $c->refreshFlags();
+        $serve();
+        $this->assertSame(2, $posts());
+        $c->refreshFlags();
+        $serve();
+        $this->assertSame(2, $posts());
+    }
+
     public function testRevokeOfflineOutboxAndTokenUrl(): void
     {
         $dir = sys_get_temp_dir() . '/bvr-' . bin2hex(random_bytes(4));
