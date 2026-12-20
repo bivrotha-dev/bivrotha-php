@@ -434,9 +434,9 @@ class Client
             'environment' => $this->environment ?? $this->flags[1], 'now' => (int) floor(microtime(true) * 1000),
         ]);
         if ($d['exposure'] && ($subject ?? '') !== '') {
-            $this->expose($key, $d['variant'], $subject);
+            $this->expose($key, $d['variant'], $subject, (int) ($f['epoch'] ?? 0));
         }
-        return $d + ['reason' => $d['exposure'] ? 'evaluated' : 'default'];
+        return $d +['reason' => $d['exposure'] ? 'evaluated' : 'default'];
     }
 
     public function flag(string $key, ?string $subject, array $segments = [], array $traits = [],
@@ -979,9 +979,10 @@ class Client
             : ['authorization' => 'Bearer ' . $this->token()];
     }
 
-    private function expose(string $key, string $variant, string $subject): void
+    // AJ-83: the epoch is raised when an experiment on the flag starts or resumes; a new one sends again
+    private function expose(string $key, string $variant, string $subject, int $epoch = 0): void
     {
-        $k = "{$key}\0{$variant}\0{$subject}";
+        $k = "{$key}\0{$variant}\0{$subject}\0{$epoch}";
         if (isset($this->exposed[$k]) || !$this->allowed(self::DEFAULT_PURPOSE)) {
             return;
         }
