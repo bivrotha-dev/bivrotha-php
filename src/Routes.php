@@ -51,6 +51,7 @@ final class Routes
     public const WHOAMI = '/v1/whoami';
     public const PROFILE_WEARERS = '/v1/profiles/{subject}/wearers';
     public const PROFILE_WEARER = '/v1/profiles/{subject}/wearers/{wearer}';
+    public const PROFILE_FIXTURES = '/v1/profiles/fixtures';
     public const RECOMMEND_BATCH = '/v1/recommend/batch';
     public const PROFILE_CONTACTS = '/v1/profiles/{subject}/contacts';
     public const PROFILE_CONTACT = '/v1/profiles/{subject}/contacts/{id}';
