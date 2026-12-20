@@ -36,6 +36,8 @@ final class Routes
     public const BULK_IMPORT = '/v1/import';
     public const SEGMENT_MEMBERSHIP = '/v1/segments/{segment}/membership/{subject}';
     public const CONSENT = '/v1/consent/{subject}';
+    public const AUDIENCE_MEMBER = '/v1/audiences/{id}/members/{subject}';
+    public const AUDIENCE_MEMBERS_CHECK = '/v1/audiences/{id}/members:check';
     public const FLAGS_USAGE = '/v1/flags/usage';
     public const VISITOR_TOKENS_REVOKE = '/v1/visitor-tokens/revoke';
     public const APP_CHALLENGE = '/v1/app-tokens/challenge';
