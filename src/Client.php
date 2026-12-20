@@ -517,6 +517,16 @@ class Client
         return true;
     }
 
+    /**
+     * Sets the `sizes` preference: the person's sizes per garment domain and sizing system.
+     *
+     * @param list<SizeEntry> $sizes
+     */
+    public function setSizes(string $subject, array $sizes): bool
+    {
+        return $this->setPreferences($subject, ['sizes' => array_map(static fn (SizeEntry $s) => $s->toArray(), $sizes)]);
+    }
+
     public function clearPreferences(string $subject): array
     {
         return $this->send('DELETE', self::subjectPath(Routes::PROFILE_PREFERENCES, $subject)) ?? [];

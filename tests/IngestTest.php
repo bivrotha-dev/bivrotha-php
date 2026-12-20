@@ -6,6 +6,7 @@ namespace Bivrotha\Tests;
 
 use Bivrotha\BivrothaException;
 use Bivrotha\Client;
+use Bivrotha\SizeEntry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -34,6 +35,20 @@ final class IngestTest extends TestCase
             $cl->setConsent($consent);
         }
         return $cl;
+    }
+
+    public function testSetSizesSendsEntriesWithoutUnsetKeys(): void
+    {
+        $cl = self::client([['status' => 200, 'response' => []]], ['personalization']);
+        self::assertTrue($cl->setSizes('u1', [
+            new SizeEntry('shoes', '10.5', 'us', 'mens'),
+            new SizeEntry('tops', 'M'),
+        ]));
+        self::assertSame('PUT', $cl->seen[0]['method']);
+        self::assertSame(['values' => ['sizes' => [
+            ['domain' => 'shoes', 'value' => '10.5', 'system' => 'us', 'scale' => 'mens'],
+            ['domain' => 'tops', 'value' => 'M'],
+        ]]], $cl->seen[0]['body']);
     }
 
     public static function aliasCases(): array
