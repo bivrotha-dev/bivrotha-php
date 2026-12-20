@@ -40,6 +40,7 @@ final class Routes
     public const VISITOR_TOKENS_REVOKE = '/v1/visitor-tokens/revoke';
     public const APP_CHALLENGE = '/v1/app-tokens/challenge';
     public const APP_TOKENS = '/v1/app-tokens';
+    public const CONSENT_SELF = '/v1/consent/self';
     public const STATUS = '/v1/status';
     public const EVENT_FATES = '/v1/events/fates';
     public const RULES = '/v1/rules';
@@ -48,6 +49,8 @@ final class Routes
     public const ALIAS_BATCH = '/v1/alias/batch';
     public const PREDICTION_SCORES_LOOKUP = '/v1/predictions/scores/lookup';
     public const WHOAMI = '/v1/whoami';
+    public const PROFILE_WEARERS = '/v1/profiles/{subject}/wearers';
+    public const PROFILE_WEARER = '/v1/profiles/{subject}/wearers/{wearer}';
     public const RECOMMEND_BATCH = '/v1/recommend/batch';
     public const PROFILE_CONTACTS = '/v1/profiles/{subject}/contacts';
     public const PROFILE_CONTACT = '/v1/profiles/{subject}/contacts/{id}';
