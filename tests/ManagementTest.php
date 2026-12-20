@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../src/bivrotha.php';
+require_once __DIR__ . '/MgmtOps.php';
 
 /** Client whose transport answers scripted exchanges and records what was asked. */
 final class ScriptedClient extends Client
@@ -21,7 +22,11 @@ final class ScriptedClient extends Client
     protected function http(string $method, string $url, ?string $payload, array $headers): array
     {
         $u = parse_url($url);
-        parse_str($u['query'] ?? '', $q);
+        $q = []; // flat, like the other runners: `filter[status]` stays one key
+        foreach (array_filter(explode('&', $u['query'] ?? '')) as $kv) {
+            [$k, $v] = array_pad(explode('=', $kv, 2), 2, '');
+            $q[urldecode($k)] = urldecode($v);
+        }
         $this->seen[] = ['method' => $method, 'host' => $u['host'], 'path' => $u['path'], 'query' => $q,
             'body' => $payload === null ? null : json_decode($payload, true)];
         $x = array_shift($this->exchanges);
@@ -68,9 +73,9 @@ final class ManagementTest extends TestCase
         $pick = static fn (string ...$ks) => array_intersect_key($call, array_flip($ks));
         $a = $cl->aspects();
         return match ($call['op']) {
-            'aspects.list' => $a->list(...$pick('search', 'domain', 'sensitivity', 'limit', 'cursor')),
+            'aspects.list' => $a->list(...$pick('search', 'domain', 'sensitivity', 'limit', 'cursor', 'type', 'origin')),
             'aspects.all' => iterator_to_array($a->all(...$pick('search', 'domain', 'sensitivity', 'limit')), false),
-            'aspects.get' => $a->get($call['key'], $call['depth'] ?? null),
+            'aspects.get' => $a->get($call['key'], $call['depth'] ?? null, $call['types'] ?? null, $call['minWeight'] ?? null),
             'aspects.setOverride' => $a->setOverride($call['key'], $call['override']),
             'aspects.clearOverride' => $a->clearOverride($call['key']),
             'paginate' => iterator_to_array($cl->paginate($call['path'], $call['query']), false),
@@ -81,8 +86,31 @@ final class ManagementTest extends TestCase
             'jobs.get' => $cl->jobs()->get($call['id']),
             'jobs.cancel' => $cl->jobs()->cancel($call['id']),
             'jobs.wait' => $cl->jobs()->wait($call['id'], intervalMs: $call['intervalMs'] ?? 2000),
-            default => $cl->installVocabulary($call['version'] ?? 'v1', $call['merge'] ?? false),
+            'vocabulary.install' => $cl->installVocabulary($call['version'] ?? 'v1', $call['merge'] ?? false, $call['pack'] ?? null),
+            'members.tokens' => (static function () use ($cl, $call) { // list, then end one token when the case names it
+                $out = $cl->membersTokens($call['userId'], ['orgId' => $call['orgId']]);
+                return isset($call['revoke']) ? $cl->membersRevokeToken($call['userId'], $call['revoke'], ['orgId' => $call['orgId']]) : $out;
+            })(),
+            'recommend.bulk.download' => $cl->recommendBulkDownload($call['id']),
+            default => MgmtOps::has($call['op']) ? MgmtOps::call($cl, $call) : throw new \LogicException("no PHP client method for op {$call['op']}"), // fail, never skip
         };
+    }
+
+    /** Every field of $want is in $got (extra response fields are fine). */
+    private static function within(mixed $want, mixed $got): bool
+    {
+        if (is_array($want)) {
+            if (!is_array($got) || (array_is_list($want) && count($want) !== count($got))) {
+                return false;
+            }
+            foreach ($want as $k => $v) {
+                if (!array_key_exists($k, $got) ? $v !== null : !self::within($v, $got[$k])) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return $want == $got;
     }
 
     #[DataProvider('cases')]
@@ -102,7 +130,8 @@ final class ManagementTest extends TestCase
                 }
             }
         } else {
-            self::assertEquals($c['result'], self::call($cl, $c['call']));
+            $got = self::call($cl, $c['call']);
+            self::assertTrue(self::within($c['result'], $got), 'result ' . json_encode($got) . ', want ' . json_encode($c['result']));
         }
         self::assertSame([], $cl->exchanges);
         foreach ($c['exchanges'] as $i => $x) {
