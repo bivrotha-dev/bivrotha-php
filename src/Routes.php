@@ -48,6 +48,7 @@ final class Routes
     public const ALIAS_BATCH = '/v1/alias/batch';
     public const PREDICTION_SCORES_LOOKUP = '/v1/predictions/scores/lookup';
     public const WHOAMI = '/v1/whoami';
+    public const RECOMMEND_BATCH = '/v1/recommend/batch';
     public const PROFILE_CONTACTS = '/v1/profiles/{subject}/contacts';
     public const PROFILE_CONTACT = '/v1/profiles/{subject}/contacts/{id}';
     public const IMPORT_STATUS = '/v1/import/status';
