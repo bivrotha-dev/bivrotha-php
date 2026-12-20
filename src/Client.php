@@ -12,6 +12,9 @@ namespace Bivrotha;
  */
 class Client
 {
+    use Admin;
+    use AdminGen;
+
     public const VERSION = '0.4.1';
     public const DEFAULT_PURPOSE = 'analytics';
     /** Client credentials are exchanged at the management app, not the edge (C7). */
@@ -663,7 +666,7 @@ class Client
     private function mgmt(string $path, array $q = []): string
     {
         $url = rtrim(explode('/api/oauth/token', $this->tokenUrl, 2)[0], '/') . '/api/v1' . $path;
-        $qs = http_build_query(array_filter(['orgId' => $this->org] + $q, static fn ($v) => $v !== null && $v !== ''));
+        $qs = http_build_query(array_filter(['orgId' => $q['orgId'] ?? $this->org] + $q, static fn ($v) => $v !== null && $v !== ''));
         return $qs === '' ? $url : $url . '?' . $qs;
     }
 
@@ -675,16 +678,17 @@ class Client
     {
         while (true) {
             $page = $this->send('GET', $this->mgmt($path, $query)) ?? [];
-            foreach (['items', 'rows', 'members', 'nodes'] as $k) {
+            foreach (['items', 'rows', 'members', 'nodes', 'profiles'] as $k) {
                 if (isset($page[$k])) {
                     yield from $page[$k];
                     break;
                 }
             }
-            if (($page['nextCursor'] ?? null) === null) {
+            $next = $page['nextCursor'] ?? $page['next'] ?? null; // profile export answers `next`
+            if ($next === null) {
                 return;
             }
-            $query['cursor'] = $page['nextCursor'];
+            $query['cursor'] = $next;
         }
     }
 
@@ -707,9 +711,28 @@ class Client
      * POST /schemas/vocabulary -> ['vocabulary', 'events' => [['eventName', 'status', 'error'?]]]. $merge also adds
      * the vocabulary's missing optional fields to events the org already registered.
      */
-    public function installVocabulary(string $version = 'v1', bool $merge = false): ?array
+    public function installVocabulary(string $version = 'v1', bool $merge = false, ?string $pack = null): ?array
     {
-        return $this->send('POST', $this->mgmt('/schemas/vocabulary', ['version' => $version, 'merge' => $merge ? 'true' : null]));
+        return $this->send('POST', $this->mgmt('/schemas/vocabulary', ['version' => $version, 'merge' => $merge ? 'true' : null, 'pack' => $pack]));
+    }
+
+    /**
+     * The rows of a done bulk run, read from the NDJSON of its result link (no credential is sent to it).
+     * Throws `bulk_not_done` while the run has no link.
+     *
+     * @return list<array>
+     */
+    public function recommendBulkDownload(string $id): array
+    {
+        $run = $this->recommendBulkGet($id) ?? [];
+        if (empty($run['resultUrl'])) {
+            throw new BivrothaException(409, json_encode(['error' => 'bulk_not_done', 'message' => "run {$id} is " . ($run['status'] ?? '?')]));
+        }
+        [$status, $raw] = $this->http('GET', $run['resultUrl'], null, []);
+        if ($status >= 300 || $status === 0) {
+            throw new BivrothaException($status, "bulk results: HTTP {$status}");
+        }
+        return array_map(static fn ($l) => json_decode($l, true, 512, JSON_THROW_ON_ERROR), array_values(array_filter(explode("\n", $raw), static fn ($l) => trim($l) !== '')));
     }
 
     /** DELETE /events by subject, event id or time range; $dryRun counts without deleting. */
@@ -855,12 +878,12 @@ class Client
     }
 
     /** Similarity to a seed (segment, audience, list, `best_customers`): ['score' => .., 'percentile' => ..]. */
-    public function lookalikeScore(string $seed, ?array $subject = null, ?array $context = null): ?array
+    public function lookalikeScore(string $seed, ?array $subject = null, ?array $context = null, ?bool $explain = null): ?array
     {
         if ($seed === '') {
             throw new \InvalidArgumentException('lookalikeScore: seed is required');
         }
-        $body = array_filter(compact('seed', 'subject', 'context'), static fn ($v) => $v !== null);
+        $body = array_filter(compact('seed', 'subject', 'context', 'explain'), static fn ($v) => $v !== null);
         return $this->send('POST', Routes::LOOKALIKE_SCORE, $body);
     }
 

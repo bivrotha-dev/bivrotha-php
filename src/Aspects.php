@@ -16,9 +16,10 @@ final class Aspects
     }
 
     /** One page: ['items', 'total', 'nextCursor']. */
-    public function list(?string $search = null, ?string $domain = null, ?string $sensitivity = null, ?int $limit = null, ?string $cursor = null): ?array
+    public function list(?string $search = null, ?string $domain = null, ?string $sensitivity = null, ?int $limit = null, ?string $cursor = null, string|array|null $type = null, ?string $origin = null): ?array
     {
-        return ($this->req)('GET', '/aspects', compact('search', 'domain', 'sensitivity', 'limit', 'cursor'), null);
+        $type = is_array($type) ? implode(',', $type) : $type; // value types, comma-joined; $origin 'org' keeps the org's own aspects
+        return ($this->req)('GET', '/aspects', compact('search', 'domain', 'sensitivity', 'limit', 'cursor', 'type', 'origin'), null);
     }
 
     /** Every matching aspect, paged lazily. */
@@ -29,9 +30,10 @@ final class Aspects
     }
 
     /** One aspect with relations [out, in] and graph [nodes, edges] ($depth 1 or 2). */
-    public function get(string $key, ?int $depth = null): ?array
+    public function get(string $key, ?int $depth = null, string|array|null $types = null, ?float $minWeight = null): ?array
     {
-        return ($this->req)('GET', '/aspects/' . rawurlencode($key), ['depth' => $depth], null);
+        $types = is_array($types) ? implode(',', $types) : $types; // relation kinds; $minWeight narrows the edges
+        return ($this->req)('GET', '/aspects/' . rawurlencode($key), ['depth' => $depth, 'types' => $types, 'minWeight' => $minWeight], null);
     }
 
     public function domains(): ?array

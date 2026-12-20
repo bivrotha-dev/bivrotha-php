@@ -82,6 +82,13 @@ $client->installVocabulary('v1', merge: true);
 $client->jobs()->wait($jobId);                                                 // also list, get, cancel
 ```
 
+Every other management operation is a client method named for the Node call, for example
+`$client->dsrExportLink($id, ['format' => 'ndjson'])`, `$client->logDrainsCreate([...])`, `$client->operatorAccessApprove($id)`,
+`$client->limitsGet(['orgId' => $org])`. Path ids are arguments; the params array carries the query fields or the JSON body
+(a list is comma-joined in a query) and the result is the decoded JSON. `aspectsAllChanges` and `profilesExport` return a
+Generator over every page; `recommendBulkDownload($id)` returns the run's rows. The methods are generated
+(`node ../go/gen/gen_mgmt.mjs`) from `../go/gen/mgmt_ops.json`; do not edit `src/AdminGen.php`.
+
 ## Compatibility and support
 
 - Feature support across every SDK: [SDK support matrix](SUPPORT-MATRIX.md). Every SDK runs the one shared conformance file (`sdk/conformance.json`, `testdata/conformance.json` in this repo): consent gating, batching, retries, UUIDv7 ids, purposes.
