@@ -627,4 +627,16 @@ trait AdminGen
     {
         return $this->mgmtCall("DELETE", "/catalogs/complements", [], $params, ["body" => "none"]);
     }
+
+    /** PUT /computed-traits; the decoded JSON. */
+    public function computedTraitsUpdate(array $params = []): mixed
+    {
+        return $this->mgmtCall("PUT", "/computed-traits", [], $params, ["body" => "rest"]);
+    }
+
+    /** POST /predictions; the decoded JSON. */
+    public function predictionsCreate(array $model): mixed
+    {
+        return $this->mgmtCall("POST", "/predictions", [], $model, ["body" => "whole"]);
+    }
 }
