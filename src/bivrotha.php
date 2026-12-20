@@ -4,6 +4,7 @@
 require_once __DIR__ . '/BivrothaException.php';
 require_once __DIR__ . '/PlanUpgradeRequired.php';
 require_once __DIR__ . '/InvalidCursor.php';
+require_once __DIR__ . '/QuotaExceeded.php';
 require_once __DIR__ . '/Aspects.php';
 require_once __DIR__ . '/Jobs.php';
 require_once __DIR__ . '/Flags.php';

@@ -45,6 +45,9 @@ class BivrothaException extends \RuntimeException
         if ($e->errorCode === 'plan_upgrade_required') {
             return new PlanUpgradeRequired($status, $body, $header);
         }
+        if ($status === 429 && $e->errorCode === 'quota_exceeded') {
+            return new QuotaExceeded($status, $body, $header);
+        }
         if ($status === 400 && in_array('invalid_cursor', array_column($e->fields, 'rule'), true)) {
             return new InvalidCursor($status, $body, 'invalid_cursor', $header);
         }
@@ -54,7 +57,8 @@ class BivrothaException extends \RuntimeException
     /** The body's retryable when the server sent it, else true for 408, 429 and 5xx. */
     public function retryable(): bool
     {
-        if ($this->errorCode === 'erase_rate_limited') { // the hourly erase budget does not refill by retrying
+        // the hourly erase budget does not refill by retrying; a used-up quota stays used up until resetsAt (OP-45)
+        if ($this->errorCode === 'erase_rate_limited' || $this->errorCode === 'quota_exceeded') {
             return false;
         }
         return $this->bodyRetryable ?? ($this->status === 408 || $this->status === 429 || $this->status >= 500);

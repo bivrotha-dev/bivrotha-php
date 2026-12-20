@@ -58,8 +58,8 @@ retried (3 times, jittered backoff, same idempotency key) before the error is ra
 
 `BivrothaException` has `retryable()` and `readonly int $retryAfter` (the `Retry-After` header, else the body's `retryAfter`, else 0); the retry loop waits at least that long, and a 429 `erase_rate_limited` is never retried.
 
-Typed subclasses of `BivrothaException`: `Bivrotha\PlanUpgradeRequired` (402; `->requiredPlan`, `->feature`)
-and `Bivrotha\InvalidCursor` (`->errorCode === 'invalid_cursor'`). A 403 keeps the server's code, e.g. `server_only`.
+Typed subclasses of `BivrothaException`: `Bivrotha\PlanUpgradeRequired` (402; `->requiredPlan`, `->feature`),
+`Bivrotha\QuotaExceeded` (429 quota_exceeded, never retried; `->meter`, `->scope`, `->limit`, `->used`, `->resetsAt`, `->upgradeUrl`) and `Bivrotha\InvalidCursor` (`->errorCode === 'invalid_cursor'`). A 403 keeps the server's code, e.g. `server_only`.
 
 ## Management API
 

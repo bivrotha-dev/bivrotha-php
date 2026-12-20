@@ -6,6 +6,7 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- `Bivrotha\QuotaExceeded` (a `BivrothaException`): a 429 `quota_exceeded` is never retried, even by an older server, and exposes `meter`, `scope`, `limit`, `used`, `resetsAt`, `upgradeUrl` (OP-45).
 - `$client->jobs()` (`list`, `get`, `cancel`, `wait`): management jobs; `wait` throws `job_wait_timeout`.
 - `consentGet($subject)`: stored consent of the person the subject belongs to.
 - `getTombstone` and `liftTombstone($subject, $reason)`.
