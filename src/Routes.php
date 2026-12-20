@@ -41,6 +41,8 @@ final class Routes
     public const APP_CHALLENGE = '/v1/app-tokens/challenge';
     public const APP_TOKENS = '/v1/app-tokens';
     public const CONSENT_SELF = '/v1/consent/self';
+    public const CONSENT_BATCH = '/v1/consent/batch';
+    public const CONSENT_LOOKUP = '/v1/consent/lookup';
     public const STATUS = '/v1/status';
     public const EVENT_FATES = '/v1/events/fates';
     public const RULES = '/v1/rules';
