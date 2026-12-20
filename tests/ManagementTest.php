@@ -45,6 +45,24 @@ final class ManagementTest extends TestCase
         $this->assertSame(['orgId' => 'o1', 'eventId' => 'e1'], $cl->seen[0]['query']);
     }
 
+    public function testCatalogChangesEffectsAndReason(): void
+    {
+        $cl = new ScriptedClient('http://edge.test', apiKey: 'k', tokenUrl: 'http://app.test/api/oauth/token');
+        $cl->exchanges = array_fill(0, 6, ['status' => 200, 'response' => ['deleted' => 1]]);
+        $cl->catalogChanges();
+        $cl->catalogChanges('shop', 'price_dropped', 3, 50);
+        $cl->catalogUpsert([['id' => 'a']], 'shop', 'upsert', 'all');
+        $cl->catalogUpsert([['id' => 'a']], 'shop', 'upsert', 'profile_only');
+        $cl->catalogImport('https://f/x', ['effects' => 'none']);
+        $cl->catalogDelete(['a'], 'shop', 'sold');
+        $this->assertSame([], $cl->seen[0]['query']);
+        $this->assertSame(['catalog' => 'shop', 'kind' => 'price_dropped', 'after' => '3', 'limit' => '50'], $cl->seen[1]['query']);
+        $this->assertArrayNotHasKey('effects', $cl->seen[2]['body']);
+        $this->assertSame('profile_only', $cl->seen[3]['body']['effects']);
+        $this->assertSame(['url' => 'https://f/x', 'effects' => 'none'], $cl->seen[4]['body']);
+        $this->assertSame('sold', $cl->seen[5]['body']['reason']);
+    }
+
     public function testJobsWaitTimesOutWithJobWaitTimeout(): void
     {
         $cl = new ScriptedClient(baseUrl: 'https://edge', apiKey: 'k', sleep: static fn (float $s) => usleep((int) ($s * 1e6)), tokenUrl: 'https://app/api/oauth/token');
@@ -62,7 +80,9 @@ final class ManagementTest extends TestCase
         $file = file_exists(__DIR__ . '/../testdata/conformance.json') ? __DIR__ . '/../testdata/conformance.json' : __DIR__ . '/../../conformance.json';
         $out = [];
         $doc = json_decode((string) file_get_contents($file), true);
-        foreach (array_merge($doc['management']['cases'], $doc['jobs']['cases']) as $c) {
+        // catalog: only the MK-44 cases (changes, effects); the rest of the section is node-only so far
+        $catalog = array_filter($doc['catalog']['cases'], static fn ($c) => preg_match('/^(changes |upsert sends effects|upsert leaves effects|import posts effects)/', $c['name']));
+        foreach (array_merge($doc['management']['cases'], $doc['jobs']['cases'], $catalog) as $c) {
             $out[$c['name']] = [$c];
         }
         return $out;
@@ -82,6 +102,10 @@ final class ManagementTest extends TestCase
             'billing' => $cl->billing(),
             'tombstone.get' => $cl->getTombstone($call['subject']),
             'tombstone.lift' => $cl->liftTombstone($call['subject'], $call['reason']),
+            'catalog.changes' => $cl->catalogChanges($call['catalog'] ?? null, $call['kind'] ?? null, $call['after'] ?? null, $call['limit'] ?? null),
+            'catalog.upsert' => $cl->catalogUpsert($call['items'], $call['catalog'] ?? 'default', $call['mode'] ?? 'upsert', $call['effects'] ?? null),
+            'catalog.import' => $cl->catalogImport($call['url'], array_diff_key($call, ['op' => 1, 'url' => 1])),
+            'catalog.delete' => $cl->catalogDelete($call['ids'], $call['catalog'] ?? 'default', $call['reason'] ?? null),
             'jobs.list' => $cl->jobs()->list(...$pick('kind', 'status', 'limit', 'cursor')),
             'jobs.get' => $cl->jobs()->get($call['id']),
             'jobs.cancel' => $cl->jobs()->cancel($call['id']),

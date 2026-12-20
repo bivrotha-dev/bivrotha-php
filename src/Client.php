@@ -763,8 +763,9 @@ class Client
     }
 
     /** PUT /catalogs/items in chunks of 1000. mode "replace" over more than one chunk uses a replace
-     *  session: nothing is deleted until commit; a failed chunk aborts it. */
-    public function catalogUpsert(array $items, string $catalog = 'default', string $mode = 'upsert'): array
+     *  session: nothing is deleted until commit; a failed chunk aborts it. $effects 'profile_only' or 'none'
+     *  (MK-44) stores the items without letting their changes start journeys (a history load); 'all' or null sends nothing. */
+    public function catalogUpsert(array $items, string $catalog = 'default', string $mode = 'upsert', ?string $effects = null): array
     {
         if (!$items) {
             return ['upserted' => 0];
@@ -781,6 +782,9 @@ class Client
                 $body = ['catalog' => $catalog, 'mode' => $mode, 'items' => $chunk];
                 if ($rid !== null) {
                     $body['replaceId'] = $rid;
+                }
+                if ($effects === 'profile_only' || $effects === 'none') {
+                    $body['effects'] = $effects;
                 }
                 $r = $this->send('PUT', $url, $body, self::uuid7()) ?? [];
                 $upserted += $r['upserted'] ?? 0;
@@ -799,6 +803,34 @@ class Client
             throw $e;
         }
         return $deleted === null ? ['upserted' => $upserted] : ['upserted' => $upserted, 'deleted' => $deleted];
+    }
+
+    /** POST /catalogs/items/import (RC-27): queues an import of the file at $url; $options (catalog, format,
+     *  compression, mode, replaceId, maxRejects, effects) are posted as given. */
+    public function catalogImport(string $url, array $options = []): ?array
+    {
+        return $this->send('POST', $this->mgmt('/catalogs/items/import'), ['url' => $url] + $options, self::uuid7());
+    }
+
+    /** DELETE /catalogs/items by ids, in chunks of 1000. $reason 'sold' (MK-44) logs each delete as a sale,
+     *  which starts the journeys whose entry is a sold change; the default 'removed' starts none. */
+    public function catalogDelete(array $ids, string $catalog = 'default', ?string $reason = null): array
+    {
+        $deleted = 0;
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $body = ['catalog' => $catalog, 'ids' => $chunk] + ($reason === 'sold' ? ['reason' => 'sold'] : []);
+            $deleted += ($this->send('DELETE', $this->mgmt('/catalogs/items'), $body, self::uuid7()) ?? [])['deleted'] ?? 0;
+        }
+        return ['catalog' => $catalog, 'deleted' => $deleted];
+    }
+
+    /** GET /catalogs/changes (MK-44): what the catalog log detected (created, price_dropped, back_in_stock,
+     *  sold, ...), oldest first. Page with $after (the last changeId read); nextAfter is set while more follow.
+     *  Only the options given are sent. */
+    public function catalogChanges(?string $catalog = null, ?string $kind = null, ?int $after = null, ?int $limit = null): ?array
+    {
+        $q = array_filter(compact('catalog', 'kind', 'after', 'limit'), static fn ($v) => $v !== null);
+        return $this->send('GET', $this->mgmt('/catalogs/changes', $q));
     }
 
     private static function query(array $params): string
