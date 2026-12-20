@@ -69,8 +69,9 @@ final class IngestTest extends TestCase
     public static function ingestCases(): array
     {
         // the calls this SDK has: waitProcessed, batch (defaults, atomic) and importEvents
-        return self::section('ingest', static fn ($c) => isset($c['response']) && ($c['call']['options']['wait'] ?? '') === 'processed'
-            || in_array($c['call']['op'], ['batch', 'import'], true));
+        return self::section('ingest', static fn ($c) => (!isset($c['sdks']) || in_array('php', $c['sdks'], true))
+            && (isset($c['response']) && ($c['call']['options']['wait'] ?? '') === 'processed'
+            || in_array($c['call']['op'], ['batch', 'import'], true)));
     }
 
     public static function errorCases(): array
