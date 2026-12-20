@@ -149,7 +149,7 @@ final class MgmtOps
             "billing.portal" => $cl->billingPortal($rest()),
             "billing.changePlan" => $cl->billingChangePlan($rest()),
             "billing.estimate" => $cl->billingEstimate($rest()),
-            "billing.usageExport" => $cl->billingUsageExport($c["args"]),
+            "billing.usageExport" => $cl->billingUsageExport($rest()),
             "alertKinds.list" => $cl->alertKindsList($rest()),
             "orgs.get" => $cl->orgsGet($c["orgId"], $rest("orgId")),
             "orgs.update" => $cl->orgsUpdate($c["orgId"], $c["body"]),
