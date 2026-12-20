@@ -56,6 +56,8 @@ final class Routes
     public const REFUNDS = '/v1/refunds';
     public const REFUND = '/v1/refunds/{id}';
     public const PREDICTION_SCORES_LOOKUP = '/v1/predictions/scores/lookup';
+    public const CATALOG_AVAILABILITY = '/v1/catalogs/availability';
+    public const CATALOG_SIGNALS = '/v1/catalogs/signals';
     public const EMBED_TOKENS = '/v1/embed-tokens';
     public const WHOAMI = '/v1/whoami';
     public const PROFILE_WEARERS = '/v1/profiles/{subject}/wearers';
