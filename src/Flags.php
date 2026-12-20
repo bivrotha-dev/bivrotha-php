@@ -76,10 +76,10 @@ final class Flags
             default => null,
         };
         $missing = $actual === null;
-        if ($op === 'exists') {
+        if ($op === 'exists' || $op === 'known') {
             return !$missing;
         }
-        if ($op === 'not_exists') {
+        if ($op === 'not_exists' || $op === 'unknown') {
             return $missing;
         }
         $wants = is_array($want) && array_is_list($want) ? $want : [$want];
