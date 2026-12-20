@@ -43,6 +43,7 @@ final class Routes
     public const EVENT_FATES = '/v1/events/fates';
     public const RULES = '/v1/rules';
     public const LIMITS = '/v1/limits';
+    public const TRAITS_BATCH = '/v1/traits/batch';
     public const ALIAS_BATCH = '/v1/alias/batch';
     public const PREDICTION_SCORES_LOOKUP = '/v1/predictions/scores/lookup';
     public const WHOAMI = '/v1/whoami';
