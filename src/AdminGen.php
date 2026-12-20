@@ -609,4 +609,22 @@ trait AdminGen
     {
         return $this->mgmtCall("DELETE", "/recommend/bulk/{}", [$id], $params, ["body" => "none"]);
     }
+
+    /** GET /catalogs/complements; the decoded JSON. */
+    public function catalogsComplementsGet(array $params = []): mixed
+    {
+        return $this->mgmtCall("GET", "/catalogs/complements", [], $params, ["body" => "none"]);
+    }
+
+    /** PUT /catalogs/complements; the decoded JSON. */
+    public function catalogsComplementsPut(array $params = []): mixed
+    {
+        return $this->mgmtCall("PUT", "/catalogs/complements", [], $params, ["body" => "rest"]);
+    }
+
+    /** DELETE /catalogs/complements; the decoded JSON. */
+    public function catalogsComplementsDelete(array $params = []): mixed
+    {
+        return $this->mgmtCall("DELETE", "/catalogs/complements", [], $params, ["body" => "none"]);
+    }
 }
