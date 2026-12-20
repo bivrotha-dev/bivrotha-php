@@ -48,9 +48,11 @@ final class Routes
     public const TRAITS_BATCH = '/v1/traits/batch';
     public const ALIAS_BATCH = '/v1/alias/batch';
     public const PREDICTION_SCORES_LOOKUP = '/v1/predictions/scores/lookup';
+    public const EMBED_TOKENS = '/v1/embed-tokens';
     public const WHOAMI = '/v1/whoami';
     public const PROFILE_WEARERS = '/v1/profiles/{subject}/wearers';
     public const PROFILE_WEARER = '/v1/profiles/{subject}/wearers/{wearer}';
+    public const PROFILE_FIXTURES = '/v1/profiles/fixtures';
     public const PROFILE_WHY_NOT = '/v1/profiles/{subject}/why-not';
     public const RECOMMEND_BATCH = '/v1/recommend/batch';
     public const PROFILE_CONTACTS = '/v1/profiles/{subject}/contacts';
