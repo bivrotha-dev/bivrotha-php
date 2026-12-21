@@ -11,6 +11,8 @@ require_once __DIR__ . '/Flags.php';
 require_once __DIR__ . '/SizeEntry.php';
 require_once __DIR__ . '/Routes.php';
 require_once __DIR__ . '/Receipts.php';
+require_once __DIR__ . '/Webhook.php';
+require_once __DIR__ . '/Envelopes.php';
 require_once __DIR__ . '/Sse.php';
 require_once __DIR__ . '/Admin.php';
 require_once __DIR__ . '/AdminGen.php';
