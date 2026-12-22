@@ -95,6 +95,38 @@ final class EnvelopesTest extends TestCase
         }
     }
 
+    public function testConstructEventRunsEverySharedWebhookCase(): void
+    {
+        $cases = self::fixture()['webhooks']['cases'];
+        $this->assertGreaterThanOrEqual(17, count($cases));
+        foreach ($cases as $c) {
+            $t = $c['now'] + ($c['skew'] ?? 0);
+            $sig = match ($c['signature']) {
+                'v1' => Webhook::sign($c['secret'], $c['body'], $t),
+                'v1_overlap' => Webhook::sign('another', $c['body'], $t) . ',v1=' . explode(',v1=', Webhook::sign($c['secret'], $c['body'], $t))[1],
+                'bad' => Webhook::sign('another', $c['body'], $t),
+                'sha256' => 'sha256=' . hash_hmac('sha256', $c['body'], $c['secret']),
+                default => null,
+            };
+            $seen = ($c['tamper'] ?? false) ? $c['body'] . ' ' : $c['body'];
+            $bare = $c['bare'] ?? false;
+            $call = static fn () => Webhook::constructEvent($c['secret'], $seen, $bare ? [] : $c['headers'], $sig, $bare ? $c['event'] : null, null, $c['strict'] ?? false, 300, $c['now']);
+            if (isset($c['expect']['error'])) {
+                try {
+                    $call();
+                    $this->fail($c['name'] . ': expected ' . $c['expect']['error']);
+                } catch (BivrothaException $e) {
+                    $this->assertSame($c['expect']['error'], $e->errorCode, $c['name']);
+                }
+            } else {
+                $ev = $call();
+                $this->assertSame($c['expect']['type'], $ev['type'], $c['name']);
+                $this->assertSame($c['expect']['family'], $ev['family'], $c['name']);
+                $this->assertSame($c['expect']['deliveryId'], $ev['deliveryId'], $c['name']);
+            }
+        }
+    }
+
     public function testSignReproducesAVectorSignature(): void
     {
         $c = self::fixture()['webhookRotation']['cases'][0];
