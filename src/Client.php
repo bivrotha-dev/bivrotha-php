@@ -15,7 +15,7 @@ class Client
     use Admin;
     use AdminGen;
 
-    public const VERSION = '0.4.1';
+    public const VERSION = '0.5.0';
     public const DEFAULT_PURPOSE = 'analytics';
     /** Client credentials are exchanged at the management app, not the edge (C7). */
     public const DEFAULT_TOKEN_URL = 'https://app.bivrotha.com/api/oauth/token';
