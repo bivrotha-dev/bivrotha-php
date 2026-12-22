@@ -31,7 +31,7 @@ final class IdentifiersTest extends TestCase
             'normalizeEmail' => Identifiers::normalizeEmail($c['input']),
             'normalizePhone' => Identifiers::normalizePhone($c['input'], $c['defaultCallingCode'] ?? null),
             'hashIdentifier' => Identifiers::hashIdentifier($c['kind'], $c['input'], $c['defaultCallingCode'] ?? null),
-            default => Identifiers::scrubPii($c['input']),
+            default => Identifiers::scrubPii($c['input'], $c['allow'] ?? [], $c['deny'] ?? []),
         };
         $this->assertSame($c['expect'], $got);
     }
