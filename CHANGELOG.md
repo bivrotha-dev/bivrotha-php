@@ -6,6 +6,7 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- Identifier helpers (shared vectors, `identifierHelpers`): `Bivrotha\Identifiers`: `normalizeEmail`, `normalizePhone`, `hashIdentifier`, `scrubPii`.
 - `Envelopes::sendEnvelopes($ingestUrl, $secret, $envelopes, $now)` (IN-41, IN-P22): sends 1 to `Envelopes::MAX_BATCH` (100) signed envelopes to a connector source and returns one result array per envelope in order; a single envelope the consent lane did not keep has `lane` `anonymous`. With `Webhook::sign($secret, $body, $t)` and `Webhook::verify($secret, $body, $header, $tolerance, $now)` (constant-time, any `v1` may match during a secret rotation).
 - Management methods for the rest of the ops the shared conformance file names: region moves (`regionMovesPlan`, `regionMovesCancel`), sandbox seed and clear, network agreement and reports, market licenses, ledger and statements, billing profile, portal, plan change, estimate and usage export, org get and update, `propertiesPromote`, interest settings and aspect coverage. `environment` (`dev` or `staging`) now also picks the data space of management calls, sent as `?environment=` (OP-12).
 - Flag rules: the `known` and `unknown` condition operators (MK-20) match like `exists` and `not_exists`; the shared vectors pin them.
