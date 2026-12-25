@@ -35,10 +35,6 @@ class Client
     private ?array $consent = null;
     private ?string $jwt = null;
     private float $jwtExp = 0;
-    /** @var array{0:array<string,array>,1:?string,2:string,3:float}|null flags, environment, etag, fetched at */
-    private ?array $flags = null;
-    /** @var array<string,true> */
-    private array $exposed = [];
     private ?string $outbox;
     /** The incoming request's traceparent (setTraceparent), attached to every event that has none of its own. */
     private ?string $traceparent = null;
@@ -80,7 +76,6 @@ class Client
         private float $timeout = 10.0,
         ?callable $sleep = null,
         private string $tokenUrl = self::DEFAULT_TOKEN_URL,
-        private float $flagsTtl = 30.0,
         private ?string $environment = null,
         ?string $offlineDir = null,
         private ?string $org = null, // sent as ?orgId on management calls; default BIVROTHA_ORG
@@ -375,92 +370,6 @@ class Client
         flock($fh, LOCK_UN);
         fclose($fh);
         return count($left);
-    }
-
-    /** Fetches the flag document now (conditional on the last ETag). */
-    public function refreshFlags(): array
-    {
-        $h = $this->authHeaders();
-        if ($this->flags !== null && $this->flags[2] !== '') {
-            $h['if-none-match'] = $this->flags[2];
-        }
-        [$status, $raw, $etag] = $this->http('GET', $this->baseUrl . Routes::FLAGS, null, $h);
-        if ($status === 304 && $this->flags !== null) {
-            $this->flags[3] = microtime(true);
-            return $this->flags[0];
-        }
-        if ($status === 0) {
-            throw new \RuntimeException("bivrotha: GET /v1/flags: {$raw}");
-        }
-        if ($status >= 300) {
-            throw BivrothaException::fromResponse($status, $raw);
-        }
-        $doc = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-        $map = [];
-        foreach ($doc['flags'] ?? [] as $f) {
-            $map[$f['key']] = $f;
-        }
-        $this->flags = [$map, $doc['environment'] ?? null, $etag, microtime(true)];
-        return $map;
-    }
-
-    /**
-     * ['variant', 'value', 'exposure', 'reason']. $subject should be the account id once known.
-     * Without the personalization purpose, or for an unknown flag, the fallback. One $exposure
-     * event is logged per subject, flag and variant.
-     */
-    public function flagDecision(string $key, ?string $subject, array $segments = [], array $traits = [],
-                                 string $fallback = 'control'): array
-    {
-        $miss = ['variant' => $fallback, 'value' => $fallback, 'exposure' => false];
-        if (!$this->allowed('personalization')) {
-            return $miss + ['reason' => 'no_consent'];
-        }
-        try {
-            if ($this->flags === null || microtime(true) - $this->flags[3] >= $this->flagsTtl) {
-                $this->refreshFlags();
-            }
-        } catch (\RuntimeException | \JsonException) {
-            if ($this->flags === null) {
-                return $miss + ['reason' => 'unknown_flag'];
-            }
-        }
-        $f = $this->flags[0][$key] ?? null;
-        if ($f === null) {
-            return $miss + ['reason' => 'unknown_flag'];
-        }
-        $d = Flags::evaluate($f, [
-            'subject' => $subject, 'personalization' => true, 'segments' => $segments, 'traits' => $traits,
-            'environment' => $this->environment ?? $this->flags[1], 'now' => (int) floor(microtime(true) * 1000),
-        ]);
-        if ($d['exposure'] && ($subject ?? '') !== '') {
-            $this->expose($key, $d['variant'], $subject, (int) ($f['epoch'] ?? 0));
-        }
-        return $d +['reason' => $d['exposure'] ? 'evaluated' : 'default'];
-    }
-
-    public function flag(string $key, ?string $subject, array $segments = [], array $traits = [],
-                         string $fallback = 'control'): string
-    {
-        return $this->flagDecision($key, $subject, $segments, $traits, $fallback)['variant'];
-    }
-
-    /** Typed value: $fallback without consent, for an unknown flag or a value of another type. */
-    public function flagValue(string $key, ?string $subject, mixed $fallback, array $segments = [],
-                              array $traits = []): mixed
-    {
-        $d = $this->flagDecision($key, $subject, $segments, $traits);
-        $v = in_array($d['reason'], ['evaluated', 'default'], true) ? $d['value'] : null;
-        if ($v === null || $fallback === null) {
-            return $v ?? $fallback;
-        }
-        if (is_bool($fallback) || is_bool($v)) {
-            return is_bool($v) && is_bool($fallback) ? $v : $fallback;
-        }
-        if (is_int($fallback) || is_float($fallback)) {
-            return is_int($v) || is_float($v) ? $v : $fallback;
-        }
-        return get_debug_type($v) === get_debug_type($fallback) ? $v : $fallback;
     }
 
     public function features(string $subject, array $patterns, string $purpose): ?array
@@ -979,24 +888,6 @@ class Client
         return $this->propertyId !== null
             ? ['x-bivrotha-property' => $this->propertyId, 'x-bivrotha-secret' => (string) $this->apiKey]
             : ['authorization' => 'Bearer ' . $this->token()];
-    }
-
-    // AJ-83: the epoch is raised when an experiment on the flag starts or resumes; a new one sends again
-    private function expose(string $key, string $variant, string $subject, int $epoch = 0): void
-    {
-        $k = "{$key}\0{$variant}\0{$subject}\0{$epoch}";
-        if (isset($this->exposed[$k]) || !$this->allowed(self::DEFAULT_PURPOSE)) {
-            return;
-        }
-        $this->exposed[$k] = true;
-        if (count($this->exposed) > 50000) { // bounded: forget the oldest; readouts dedupe repeats
-            array_shift($this->exposed);
-        }
-        try {
-            $this->track('$exposure', ['flag' => $key, 'variant' => $variant], ['anonymousId' => $subject]);
-        } catch (\RuntimeException) {
-            // an exposure must never break the caller's request
-        }
     }
 
     /**
