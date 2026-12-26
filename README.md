@@ -1,5 +1,7 @@
 # Bivrotha PHP SDK
 
+> **Status: paused.** This git-only port will not be published to a package registry and gets no new features; installing from the git mirror keeps working.
+
 Server-side PHP client for Bivrotha: consent-gated events, identify with contact tokenisation, and profile reads. PHP 8.1+, no runtime dependencies, no global state.
 
 ## Install
