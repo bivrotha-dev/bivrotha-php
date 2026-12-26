@@ -39,6 +39,12 @@ final class EnvTest extends TestCase
         self::assertSame('legacy', Client::envDefault('TOKEN'));
     }
 
+    public function testEdgeUrlIsOptional(): void
+    {
+        $url = new \ReflectionProperty(Client::class, 'baseUrl');
+        self::assertSame(Client::DEFAULT_EDGE_URL, $url->getValue(new Client(apiKey: 'bvk_x')));
+    }
+
     public function testClientReadsSharedVariables(): void
     {
         self::expectNotToPerformAssertions();
