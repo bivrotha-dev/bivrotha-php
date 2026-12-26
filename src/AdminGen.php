@@ -262,18 +262,6 @@ trait AdminGen
         return $this->mgmtCall("GET", "/catalogs/sensitivity", [], $params, ["body" => "none"]);
     }
 
-    /** POST /support/tickets; the decoded JSON. */
-    public function supportReport(array $params = []): mixed
-    {
-        return $this->mgmtCall("POST", "/support/tickets", [], $params, ["body" => "rest"]);
-    }
-
-    /** GET /support/tickets/{…}; the decoded JSON. */
-    public function supportGet(string $id, array $params = []): mixed
-    {
-        return $this->mgmtCall("GET", "/support/tickets/{}", [$id], $params, ["body" => "none"]);
-    }
-
     /** GET /requests; the decoded JSON. */
     public function requestsDeprecated(array $params = []): mixed
     {

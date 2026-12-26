@@ -13,8 +13,6 @@ final class Routes
     public const BATCH = '/v1/batch';
     public const IDENTIFY = '/v1/identify';
     public const CONSENT_REVOKE = '/v1/consent/revoke';
-    public const FLAGS = '/v1/flags';
-    public const FLAGS_STREAM = '/v1/flags/stream';
     public const RECOMMEND = '/v1/recommend';
     public const LOOKALIKE = '/v1/lookalike';
     public const LOOKALIKE_SCORE = '/v1/lookalike/score';
@@ -29,7 +27,6 @@ final class Routes
     public const ALIAS = '/v1/alias';
     public const EVENT_FATE = '/v1/events/{id}';
     public const GROUP = '/v1/groups/{group}';
-    public const MESSAGES = '/v1/profiles/{subject}/messages';
     public const TRAITS = '/v1/traits';
     public const GROUP_EVENT = '/v1/group';
     public const PROFILE_LOOKUP = '/v1/profiles/lookup';
@@ -38,7 +35,6 @@ final class Routes
     public const CONSENT = '/v1/consent/{subject}';
     public const AUDIENCE_MEMBER = '/v1/audiences/{id}/members/{subject}';
     public const AUDIENCE_MEMBERS_CHECK = '/v1/audiences/{id}/members:check';
-    public const FLAGS_USAGE = '/v1/flags/usage';
     public const VISITOR_TOKENS_REVOKE = '/v1/visitor-tokens/revoke';
     public const APP_CHALLENGE = '/v1/app-tokens/challenge';
     public const APP_TOKENS = '/v1/app-tokens';
