@@ -20,7 +20,8 @@ Without Composer (for example in a WordPress plugin), copy `src/` and `require_o
 ## Usage
 
 ```php
-$bv = new Bivrotha\Client('https://edge.bivrotha.com', apiKey: getenv('BV_SECRET'), propertyId: getenv('BV_PROPERTY'));
+// the edge URL (first argument, baseUrl:) is optional: BIVROTHA_EDGE_URL, else https://edge.bivrotha.com
+$bv = new Bivrotha\Client(apiKey: getenv('BV_SECRET'), propertyId: getenv('BV_PROPERTY'));
 
 $bv->setConsent(['analytics']); // nothing is sent until consent is set
 $bv->track('purchase', ['total' => 42], ['accountId' => 'u_1']);
