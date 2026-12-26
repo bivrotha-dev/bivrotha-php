@@ -76,7 +76,7 @@ final class Webhook
         return null;
     }
 
-    /** The type of a body that carries no X-Bivrotha-Event (journey sends, or a bare signature). */
+    /** The type of a body that carries no X-Bivrotha-Event. */
     private static function typeOf(mixed $data): ?string
     {
         if (!is_array($data)) {
@@ -87,9 +87,6 @@ final class Webhook
         }
         if (($data['source'] ?? null) === 'bivrotha' && in_array($data['status'] ?? null, ['firing', 'resolved'], true)) {
             return 'alert.' . $data['status'];
-        }
-        if (($data['name'] ?? null) === 'journey.send') {
-            return is_array($data['attributes'] ?? null) && array_key_exists('reason', $data['attributes']) ? 'journey.message_failed' : 'journey.message_sent';
         }
         return is_string($data['kind'] ?? null) && array_key_exists('change_id', $data) ? $data['kind'] : null;
     }
