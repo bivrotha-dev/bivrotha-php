@@ -767,7 +767,7 @@ class Client
     /**
      * Mints a visitor token (PRO-6) for the anonymous visitor this server served; their browser
      * sends it as X-Bivrotha-Visitor to read or change only that visitor's profile.
-     * Returns ['token', 'header', 'subject', 'expiresAt']. $ttlSeconds: 60 to 2592000 (null = 24h).
+     * Returns ['token', 'header', 'subject', 'expiresAt']. $ttlSeconds: 60 to 2592000 (null = 1h).
      */
     public function visitorToken(string $subject, ?int $ttlSeconds = null): ?array
     {
